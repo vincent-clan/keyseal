@@ -1,0 +1,33 @@
+[package]
+name = "keyseal-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Vault, TOTP and passkey engine for the Keyseal desktop app"
+
+[dependencies]
+argon2 = "0.5.3"
+base64 = "0.22"
+chacha20poly1305 = "0.10.1"
+data-encoding = "2"
+hmac = "0.12"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif"] }
+p256 = { version = "0.13.2", features = ["ecdsa", "std"] }
+percent-encoding = "2"
+qrcode = { version = "0.15", default-features = false, features = ["std"] }
+rand.workspace = true
+rqrr = { version = "0.11", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+sha1 = "0.10"
+sha2 = "0.10"
+subtle = "2"
+tempfile = "3"
+thiserror.workspace = true
+url = "2"
+uuid.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+hex = "0.4"

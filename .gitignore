@@ -1,0 +1,9 @@
+/target
+/.testdata
+.DS_Store
+Thumbs.db
+
+# Never commit local vaults, backups or passkey exports
+*.keyseal
+*.keyseal.bak
+*.passkey.json

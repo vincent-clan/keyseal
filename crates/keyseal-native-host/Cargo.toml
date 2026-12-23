@@ -1,0 +1,22 @@
+[package]
+name = "keyseal-native-host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Chrome/Edge native messaging host for Keyseal browser autofill"
+
+[[bin]]
+name = "keyseal-native-host"
+path = "src/main.rs"
+
+[dependencies]
+keyseal-core = { path = "../keyseal-core" }
+serde.workspace = true
+serde_json.workspace = true
+url = "2"
+uuid.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

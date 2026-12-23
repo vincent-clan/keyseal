@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Keyseal</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main id="app">
+      <header class="topbar">
+        <div class="brand">
+          <img src="icons/icon32.png" alt="" width="24" height="24" />
+          <div>
+            <strong>Keyseal</strong>
+            <span>本地密码填充</span>
+          </div>
+        </div>
+        <button id="lockButton" class="ghost" type="button" hidden>锁定</button>
+      </header>
+
+      <section id="notice" class="notice" hidden></section>
+
+      <section id="unlockPanel" class="panel" hidden>
+        <h1>解锁保险库</h1>
+        <p id="unlockHint" class="hint">输入 Keyseal 的主密码。密码只通过本机管道发送，不会联网。</p>
+        <form id="unlockForm" autocomplete="off">
+          <label for="masterPassword">主密码</label>
+          <div class="password-row">
+            <input
+              id="masterPassword"
+              name="masterPassword"
+              type="password"
+              autocomplete="current-password"
+              placeholder="输入主密码"
+              required
+            />
+            <button id="toggleMaster" class="ghost small" type="button">显示</button>
+          </div>
+          <button id="unlockButton" class="primary" type="submit">解锁</button>
+        </form>
+      </section>
+
+      <section id="vaultPanel" class="panel" hidden>
+        <div class="site-row">
+          <div>
+            <span class="eyebrow">当前网站</span>
+            <strong id="siteLabel">—</strong>
+          </div>
+          <span id="countBadge" class="badge">0</span>
+        </div>
+
+        <div class="search-row">
+          <input
+            id="searchInput"
+            type="search"
+            placeholder="搜索全部登录项（标题 / 用户名 / 网站）"
+            autocomplete="off"
+          />
+        </div>
+
+        <div id="list" class="list"></div>
+
+        <div id="emptyState" class="empty" hidden>
+          <p id="emptyTitle">当前网站没有匹配项</p>
+          <p id="emptyHint" class="hint">在上方搜索保险库，或确认条目中保存的网站地址。</p>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span id="statusText">正在连接本地保险库…</span>
+        <span class="dot" id="statusDot"></span>
+      </footer>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

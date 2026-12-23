@@ -1,0 +1,24 @@
+[package]
+name = "keyseal-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Apple Passwords-inspired desktop client built with Rust and egui"
+
+[[bin]]
+name = "keyseal"
+path = "src/main.rs"
+
+[dependencies]
+keyseal-core = { path = "../keyseal-core" }
+arboard = "3.7"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+eframe = "0.38.1"
+env_logger = "0.11"
+log = "0.4"
+rfd = "0.15"
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
