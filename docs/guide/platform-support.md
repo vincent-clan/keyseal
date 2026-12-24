@@ -1,0 +1,56 @@
+# 平台与浏览器支持
+
+## 总览
+
+| 平台 | 桌面端 | 浏览器扩展 + 本机桥接 | Windows Credential Provider |
+| --- | --- | --- | --- |
+| Windows 10/11 | 支持 | Chrome / Edge / Chromium | 支持（Credential UI，需管理员注册） |
+| macOS | 支持（Apple Silicon 已验证） | **仅 Google Chrome** | 不提供 |
+| Linux | 支持构建与运行 | 暂未提供安装脚本 | 不提供 |
+| iOS / Android | 未实现 | — | — |
+
+## Windows
+
+- 桌面端：`cargo build --release -p keyseal-desktop` → `target\release\keyseal.exe`；
+- 浏览器桥接：`packaging\windows\install-native-host.ps1`，无需管理员权限；
+- 注册 Chrome / Edge / Chromium 的 Native Messaging 注册表项；
+- 系统凭据：可选安装 `keyseal-win-provider.dll` 到 Windows Credential UI；
+- 构建需要 MSVC Build Tools。
+
+## macOS
+
+- 桌面端：`cargo build --release -p keyseal-desktop` → `target/release/keyseal`；
+- 已在 macOS arm64 上完成端到端验证，包括保险库创建、TOTP、Passkey、剪贴板、导出对话框与原生文件对话框；
+- 浏览器桥接：`./packaging/macos/install-native-host.sh`，写入 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json`；
+- **macOS 当前仅适配 Google Chrome**。Edge、Brave、Chromium 在 macOS 尚未适配，安装脚本不会为它们写入 manifest；
+- 如 Chrome 的 Application Support 目录受 macOS 应用数据保护限制，请在系统「终端」中运行安装脚本并确认权限；
+- macOS 不提供类似 Windows CredUI 的第三方凭据提供程序接口，因此没有系统级 Credential Provider；Passkey 仍通过 Chrome 扩展接管网页 WebAuthn；
+- Intel Mac 未单独实测；Apple Silicon 已验证。
+
+## Linux
+
+- 桌面端可构建运行，需要安装 X11 / Wayland、xkbcommon、GTK3 等开发库：
+  ```bash
+  sudo apt-get install -y build-essential pkg-config libxkbcommon-dev \
+    libwayland-dev libx11-dev libxcb1-dev libxrandr-dev libxi-dev \
+    libxcursor-dev libgtk-3-dev libudev-dev
+  ```
+- 数据目录：`$XDG_DATA_HOME/keyseal/vault.keyseal`，未设置时为 `~/.local/share/keyseal/vault.keyseal`；
+- 尚未提供 Linux 浏览器 native host 安装脚本；如需手动安装，可参考 macOS 的 manifest 结构，将 manifest 放入 Chromium 用户 NativeMessagingHosts 目录，并确保 `keyseal-native-host` 可执行；
+- Windows Credential Provider 与 macOS/Windows 系统级 Passkey Provider 不适用或未实现。
+
+## 浏览器支持
+
+| 浏览器 | Windows | macOS | 说明 |
+| --- | --- | --- | --- |
+| Google Chrome | 支持 | 支持 | 主要验证浏览器 |
+| Microsoft Edge | 支持 | 未适配 | macOS 安装脚本不写 Edge manifest |
+| Chromium | 支持 | 未适配 | Windows 安装脚本写入注册表 |
+| Brave | 未提供脚本 | 未适配 | 可使用 Chromium 方案手动尝试，但未正式验证 |
+| Firefox | 不支持 | 不支持 | 依赖 Chrome Manifest V3 的 `nativeMessaging` 与 `world: "MAIN"` |
+
+> Chrome 137+ 正式版忽略命令行 `--load-extension`。验收请在 `chrome://extensions` 手动开启开发者模式并「加载已解压的扩展程序」。自动化测试可使用 Chrome for Testing。
+
+## 移动端（未来）
+
+当前没有 iOS / Android 客户端。`keyseal-core` 与 UI 解耦，已包含跨平台数据模型、加密、TOTP、Passkey、二维码等核心逻辑，为后续移动端复用留有空间。可能的方向见 [路线图与移动端扩展](/dev/roadmap)。

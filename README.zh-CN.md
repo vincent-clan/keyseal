@@ -5,6 +5,8 @@
 用 Rust + egui 实现的跨平台本地密码管理器，交互参考 Apple「密码」App：三栏布局、本地加密保险库、密码生成器、TOTP 验证码与恢复码、Passkey 通行密钥、安全笔记，并已对接 **浏览器自动填充**：密码、TOTP 验证码、Passkey/WebAuthn 扩展 + 本机原生消息桥接，Windows 支持 Chrome / Edge，macOS 当前仅适配 Chrome；Windows 另有 Windows Credential UI 的 Credential Provider。
 
 > 当前版本：`0.1.0`（桌面端 Windows / macOS / Linux；浏览器自动填充支持 Windows（Chrome / Edge）与 macOS（Chrome）；Windows 额外提供 Credential Provider）。仓库为私有：<https://github.com/vincent-clan/keyseal>
+>
+> 完整文档站（VitePress）：见 `docs/`。本地启动：`cd docs && npm install && npm run docs:dev`。
 
 | 解锁界面 | 主界面（密码、TOTP、Passkey、安全笔记） |
 | --- | --- |
