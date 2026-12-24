@@ -1,14 +1,14 @@
 # Keyseal（钥印）
 
-用 Rust + egui 实现的跨平台本地密码管理器，交互参考 Apple「密码」App：三栏布局、本地加密保险库、密码生成器、TOTP 验证码与恢复码、Passkey 通行密钥、安全笔记，并已对接 **浏览器自动填充（Chrome / Edge）**：密码、TOTP 验证码、Passkey/WebAuthn 扩展 + 本机原生消息桥接，支持 **Windows** 与 **macOS**；Windows 另有 Windows Credential UI 的 Credential Provider。
+用 Rust + egui 实现的跨平台本地密码管理器，交互参考 Apple「密码」App：三栏布局、本地加密保险库、密码生成器、TOTP 验证码与恢复码、Passkey 通行密钥、安全笔记，并已对接 **浏览器自动填充**：密码、TOTP 验证码、Passkey/WebAuthn 扩展 + 本机原生消息桥接，Windows 支持 Chrome / Edge，macOS 当前仅适配 Chrome；Windows 另有 Windows Credential UI 的 Credential Provider。
 
-> 当前版本：`0.1.0`（桌面端 Windows / macOS / Linux；浏览器自动填充支持 Windows / macOS；Windows 额外提供 Credential Provider）。仓库为私有：<https://github.com/vincent-clan/keyseal>
+> 当前版本：`0.1.0`（桌面端 Windows / macOS / Linux；浏览器自动填充支持 Windows（Chrome / Edge）与 macOS（Chrome）；Windows 额外提供 Credential Provider）。仓库为私有：<https://github.com/vincent-clan/keyseal>
 
 | 解锁界面 | 主界面（密码、TOTP、Passkey、安全笔记） |
 | --- | --- |
 | ![解锁](docs/screenshots/lock-dark.png) | ![主界面](docs/screenshots/main-dark.png) |
 
-浏览器自动填充（Chrome / Edge + 本机桥接）：密码填充、TOTP 实时验证码与网页 Passkey 弹窗。
+浏览器自动填充（Windows Chrome / Edge；macOS Chrome + 本机桥接）：密码填充、TOTP 实时验证码与网页 Passkey 弹窗。
 
 | 扩展弹出面板（密码 + 实时 TOTP） | 网页 Passkey 选择弹窗 |
 | --- | --- |
@@ -39,7 +39,7 @@
 
 浏览器没有统一的“密码填充 Provider”接口。真正能填充网页登录表单的机制是 **浏览器扩展 + 本机原生消息桥接**；Windows 与 macOS 共用同一个扩展和同一套 `com.keyseal.native` 本机协议。Windows 还额外提供系统登录/凭据提示用的 **Credential Provider**（仅 Windows）；macOS 不提供系统 Credential Provider，仅使用浏览器扩展 + 本机桥接。
 
-#### 1. 浏览器自动填充（Chrome / Edge，Windows 与 macOS 均已端到端验证）
+#### 1. 浏览器自动填充（Windows：Chrome / Edge；macOS：Chrome，均已端到端验证）
 扩展：`browser-extension/`（Manifest V3，固定扩展 ID `iomnddeakpgnkboildmogmldncidocfj`）；本机桥接：`keyseal-native-host` / `keyseal-native-host.exe`（Rust，通过 Chrome Native Messaging 的 stdin/stdout 长度前缀 JSON 通信）。
 
 **能力总览**
@@ -105,26 +105,25 @@ cargo build --release -p keyseal-native-host
 ./packaging/macos/install-native-host.sh
 ```
 
-脚本会把可执行文件安装到 `~/Library/Application Support/Keyseal/bin/keyseal-native-host`（`chmod +x`），并按 `browser-extension/manifest.json` 中的 `key` 计算固定扩展 ID（与 Windows 脚本相同算法），写入 Native Messaging manifest（`name: "com.keyseal.native"`、`type: "stdio"`、`allowed_origins: ["chrome-extension://iomnddeakpgnkboildmogmldncidocfj/"]`、`path` 指向已安装的二进制）：
+脚本会把可执行文件安装到 `~/Library/Application Support/Keyseal/bin/keyseal-native-host`（`chmod +x`），并按 `browser-extension/manifest.json` 中的 `key` 计算固定扩展 ID（与 Windows 脚本相同算法），写入 Chrome 的 Native Messaging manifest（`name: "com.keyseal.native"`、`type: "stdio"`、`allowed_origins: ["chrome-extension://iomnddeakpgnkboildmogmldncidocfj/"]`、`path` 指向已安装的二进制）：
 
 - `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json`
-- `~/Library/Application Support/Microsoft Edge/NativeMessagingHosts/com.keyseal.native.json`
-- `~/Library/Application Support/Chromium/NativeMessagingHosts/com.keyseal.native.json`
-- `~/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.keyseal.native.json`
 
 可选参数：`--configuration debug` 使用 `target/debug/keyseal-native-host`（默认 `release`）；环境变量 `KEYSEAL_NATIVE_HOST_BIN=/path/to/keyseal-native-host` 可直接指定二进制。
 
 > macOS 注意事项：
-> - 请在系统「终端」中运行安装脚本。浏览器在 `~/Library/Application Support` 下的数据目录可能受 macOS「应用数据保护」限制；如果某个浏览器目录无法创建（例如尚未安装 Edge/Brave），脚本会跳过该浏览器并提示，不影响 Chrome 等其他浏览器的注册。安装对应浏览器后在「终端」重新运行脚本即可补写。
-> - 安装脚本只写入 native host 二进制与 manifest，不会修改 `~/Library/Application Support/Keyseal/vault.keyseal`。
-> - 扩展加载方式与 Windows 相同：打开 `chrome://extensions`（Edge 打开 `edge://extensions`）→ 开启「开发者模式」→「加载已解压的扩展程序」→ 选择仓库的 `browser-extension` 目录。确认扩展 ID 为 `iomnddeakpgnkboildmogmldncidocfj`。
+> - **macOS 当前仅适配 Google Chrome；Microsoft Edge、Brave（以及 Chromium）在 macOS 上尚未适配，安装脚本不会为它们写入 manifest。** Windows 的浏览器适配保持 Chrome / Edge / Chromium 不变。
+> - 请在系统「终端」中运行安装脚本，并确认已安装 Google Chrome。Chrome 的 `Application Support` 目录可能受 macOS「应用数据保护」限制；若无法创建或写入，脚本会报错退出，请在系统「终端」中重试或检查目录权限。
+> - 安装脚本只写入 native host 二进制与 Chrome manifest，不会修改 `~/Library/Application Support/Keyseal/vault.keyseal`。
+> - 扩展加载方式：打开 `chrome://extensions` → 开启「开发者模式」→「加载已解压的扩展程序」→ 选择仓库的 `browser-extension` 目录。确认扩展 ID 为 `iomnddeakpgnkboildmogmldncidocfj`。
 > - Chrome 137+ 正式版已忽略命令行 `--load-extension`；验收请用扩展管理页手动「加载已解压的扩展程序」（自动化端到端测试使用 Chrome for Testing 159 + `--load-extension` 完成）。
 
-卸载 macOS 桥接：`./packaging/macos/uninstall-native-host.sh`。脚本移除上述四个浏览器 manifest 与 `~/Library/Application Support/Keyseal/bin/keyseal-native-host`（`bin` 为空时一并删除），不会删除保险库或浏览器扩展；随后在扩展管理页手动移除扩展。
+卸载 macOS 桥接：`./packaging/macos/uninstall-native-host.sh`。脚本移除 Chrome 的 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json` 与 `~/Library/Application Support/Keyseal/bin/keyseal-native-host`（`bin` 为空时一并删除；旧版脚本遗留的其他浏览器 manifest 若存在也会清理），不会删除保险库或浏览器扩展；随后在扩展管理页手动移除扩展。
 
 **当前限制**
 - 仅处理顶层页面；暂不处理 iframe 内登录表单或跨域 iframe 中的 WebAuthn 请求。
 - 暂不支持 Firefox（依赖 Chrome/Edge Manifest V3 `nativeMessaging` 与 `world: "MAIN"` 内容脚本）。
+- **macOS 当前仅适配 Google Chrome**：macOS 上的 Edge、Brave、Chromium 尚未适配，不提供其 native host 安装；Windows 保持 Chrome / Edge / Chromium 支持。
 - Passkey 仅支持 ES256（alg `-7`）；网页的 `pubKeyCredParams` 不含 `-7` 时返回 `NotSupportedError`。
 - `mediation: "conditional"` 的被动 Passkey 自动填充暂不接管，直接交回浏览器；仅处理显式 `create/get` 调用。
 - 不支持 WebAuthn 扩展（PRF、largeBlob 等）；`userVerification` 在用户解锁/点击确认后按已验证处理。
@@ -222,7 +221,7 @@ macOS 需要 Xcode Command Line Tools（本次在 macOS arm64 + Xcode 环境用 
 ## 验收路径
 
 1. **桌面端**：首次启动创建主密码（至少 8 字符）；新建密码条目，设置网站（如 `https://github.com`）、用户名、密码；验证生成器、复制、30 秒剪贴板清除、TOTP 二维码、Passkey 导出/导入、设置主题、改主密码、重启持久化。
-2. **浏览器自动填充（密码 / TOTP / Passkey）**：按上文安装 native host，在 Chrome/Edge 加载 `browser-extension` 并刷新目标页面：
+2. **浏览器自动填充（密码 / TOTP / Passkey）**：按上文安装 native host，在 Chrome（Windows 也可用 Edge；macOS 仅 Chrome）加载 `browser-extension` 并刷新目标页面：
    - 密码：点击扩展图标 → 输入主密码 → 点击条目「填充」，确认用户名、密码写入登录表单；验证错误主密码提示、按域名匹配、全库搜索、手动锁定、重新解锁。
    - TOTP：条目需配置验证码与网站地址。确认弹窗实时显示验证码与倒计时，点「验证码」只填 OTP；点「填充」时密码与页面 OTP 一起填；在 OTP 输入框聚焦后确认右下角浮标出现，点击可填单个或 6 格分格验证码。
    - Passkey：在测试页/真实站点点击注册和登录；锁定态先输入主密码；注册后确认保险库新增「通行密钥」条目；登录时选择该 Passkey 并确认站点验证通过（可用浏览器或服务端验证签名）。测试中已用真实 WebAuthn 页面验证：`instanceof PublicKeyCredential`、attestation `fmt: "none"`、rpIdHash、SPKI 公钥、ES256 断言签名验签、userHandle、签名计数递增与弹窗选择。
@@ -241,13 +240,13 @@ macOS 需要 Xcode Command Line Tools（本次在 macOS arm64 + Xcode 环境用 
    cargo build --release -p keyseal-native-host
    ./packaging/macos/install-native-host.sh
    ```
-   在 Chrome/Edge 扩展管理页加载 `browser-extension`，确认扩展 ID 为 `iomnddeakpgnkboildmogmldncidocfj`。
+   在 Chrome 打开 `chrome://extensions` 加载 `browser-extension`，确认扩展 ID 为 `iomnddeakpgnkboildmogmldncidocfj`。
 3. 浏览器自动填充：打开匹配网站（本地验收页 `http://localhost:8123/acceptance-test.html` 或真实站点），点击工具栏 Keyseal 图标：
    - 锁定态输入主密码解锁（错误主密码应有提示）；
    - 弹窗按当前域名显示条目与实时 TOTP 验证码；点「填充」确认用户名、密码与页面验证码输入框同时写入；点「验证码」应只填验证码；
    - 聚焦网页 OTP 输入框，确认右下角出现「填充验证码」浮标，点击可填入当前验证码；
    - 在支持 WebAuthn 的页面点击注册/登录：确认弹出 Passkey 授权窗口（closed shadow root），注册后保险库新增通行密钥，登录取到 `PublicKeyCredential` 且站点可验证签名；伪造 `rp.id`（如 `evil.example`）应返回 `SecurityError` 且不弹窗。
-4. 卸载：`./packaging/macos/uninstall-native-host.sh`，确认四个浏览器目录下的 `com.keyseal.native.json` 与已安装二进制被移除、保险库仍存在。
+4. 卸载：`./packaging/macos/uninstall-native-host.sh`，确认 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json` 与已安装二进制被移除、保险库仍存在。
 
 自动化检查：
 
@@ -271,7 +270,7 @@ cargo build -p keyseal-desktop -p keyseal-native-host
 
 **本版本不包含**
 - Windows 登录/锁屏的原生 Credential Provider 磁贴、Windows Hello/HPKE 解锁、系统 Passkey Provider（Windows WebAuthn plugin API、macOS AuthenticationServices、Android Credential Manager）。
-- macOS 系统级 Credential Provider（macOS 不提供类似 Windows CredUI 的第三方提供程序接口）；macOS 上的浏览器自动填充仅通过 Chrome/Edge 扩展 + 本机桥接实现。
+- macOS 系统级 Credential Provider（macOS 不提供类似 Windows CredUI 的第三方提供程序接口）；macOS 上的浏览器自动填充仅通过 Chrome 扩展 + 本机桥接实现，Edge、Brave（以及 Chromium）在 macOS 上尚未适配。
 - 移动端 App、端到端同步/云备份、CSV / 1Password / Bitwarden 批量导入。
 - 摄像头实时扫码（桌面端通过二维码图片或剪贴板截图识别）。
 - 浏览器 iframe 内表单填充、跨域 iframe 的 WebAuthn 接管、Firefox 扩展、`mediation: "conditional"` 的被动 Passkey 填充。
@@ -313,7 +312,7 @@ keyseal/
 │   ├── background.js                     # Service worker：原生消息端口与方法白名单
 │   └── popup.*                           # 扩展弹窗：解锁、搜索、实时 TOTP、填充/验证码按钮
 ├── packaging/windows/                    # native host 与 Credential Provider 安装/卸载脚本
-├── packaging/macos/                      # macOS native host 安装/卸载脚本（Chrome/Edge/Chromium/Brave manifest）与本地验收测试页
+├── packaging/macos/                      # macOS Google Chrome native host 安装/卸载脚本与本地验收测试页
 ├── docs/screenshots/
 └── README.md
 ```

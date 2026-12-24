@@ -1,10 +1,13 @@
 #!/bin/bash
-# Installs the Keyseal native messaging host for Chrome, Edge and other
-# Chromium-based browsers on macOS.
+# Installs the Keyseal native messaging host for Google Chrome on macOS.
+#
+# macOS currently supports Google Chrome only. Microsoft Edge, Brave and
+# Chromium are not adapted yet and this script does not write manifests for
+# them (Windows keeps its Chrome/Edge/Chromium installer).
 #
 # No administrator rights are required: the host binary goes under
-# ~/Library/Application Support/Keyseal/bin and the native-host manifests are
-# written to each browser's user-level NativeMessagingHosts directory.
+# ~/Library/Application Support/Keyseal/bin and the native-host manifest is
+# written to Chrome's user-level NativeMessagingHosts directory.
 # The vault (~/Library/Application Support/Keyseal/vault.keyseal) is never
 # touched by this script.
 set -euo pipefail
@@ -23,6 +26,9 @@ usage() {
 
 环境变量:
   KEYSEAL_NATIVE_HOST_BIN        直接指定要安装的 keyseal-native-host 可执行文件路径
+
+说明:
+  macOS 当前仅适配 Google Chrome；不会为 Microsoft Edge、Brave 或 Chromium 写入 manifest。
 EOF
 }
 
@@ -113,22 +119,21 @@ json_escape() {
     printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 
+CHROME_HOST_DIR="$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
+MANIFEST_PATH="$CHROME_HOST_DIR/$HOST_NAME.json"
 INSTALL_ROOT="$HOME/Library/Application Support/Keyseal"
 BIN_DIR="$INSTALL_ROOT/bin"
 INSTALLED_BINARY="$BIN_DIR/keyseal-native-host"
 
+if ! mkdir -p "$CHROME_HOST_DIR" 2>/dev/null; then
+    echo "错误：无法创建 $CHROME_HOST_DIR" >&2
+    echo "      macOS 可能限制了访问 Chrome 的 Application Support 目录。" >&2
+    echo "      请确认已安装 Google Chrome，并在系统「终端」中重新运行本脚本。" >&2
+    exit 1
+fi
+
 mkdir -p "$BIN_DIR"
 install -m 0755 "$BINARY" "$INSTALLED_BINARY"
-
-# Browser user-data directories on macOS. Chrome and Edge are required;
-# Chromium and Brave are written as well so unpacked-extension testing works
-# in any common Chromium build.
-BROWSER_DIRS="
-$HOME/Library/Application Support/Google/Chrome|Google Chrome
-$HOME/Library/Application Support/Microsoft Edge|Microsoft Edge
-$HOME/Library/Application Support/Chromium|Chromium
-$HOME/Library/Application Support/BraveSoftware/Brave-Browser|Brave
-"
 
 INSTALLED_BINARY_JSON="$(json_escape "$INSTALLED_BINARY")"
 MANIFEST_CONTENT="$(cat <<EOF
@@ -144,44 +149,24 @@ MANIFEST_CONTENT="$(cat <<EOF
 EOF
 )"
 
-INSTALLED_BROWSERS=""
-SKIPPED_BROWSERS=""
-
-while IFS='|' read -r browser_dir browser_name; do
-    [ -n "$browser_dir" ] || continue
-    host_dir="$browser_dir/NativeMessagingHosts"
-    manifest_path="$host_dir/$HOST_NAME.json"
-    if ! mkdir -p "$host_dir" 2>/dev/null || ! printf '%s\n' "$MANIFEST_CONTENT" > "$manifest_path" 2>/dev/null; then
-        echo "  [跳过] ${browser_name}：无法写入 ${manifest_path}" >&2
-        echo "         （浏览器的 Application Support 目录可能受 macOS 应用数据保护限制；" >&2
-        echo "           请在系统「终端」中重新运行本脚本，或在安装该浏览器后重试）" >&2
-        SKIPPED_BROWSERS="$SKIPPED_BROWSERS
-$(printf '  %-16s %s/NativeMessagingHosts/%s.json（未写入）' "$browser_name" "$browser_dir" "$HOST_NAME")"
-        continue
-    fi
-    INSTALLED_BROWSERS="$INSTALLED_BROWSERS
-$(printf '  %-16s %s' "$browser_name" "$manifest_path")"
-done <<< "$BROWSER_DIRS"
-
-if [ -z "$INSTALLED_BROWSERS" ]; then
-    echo "错误：没有为任何浏览器写入 native messaging manifest。" >&2
+if ! printf '%s\n' "$MANIFEST_CONTENT" > "$MANIFEST_PATH" 2>/dev/null; then
+    echo "错误：无法写入 $MANIFEST_PATH" >&2
+    echo "      请在系统「终端」中重新运行本脚本，或检查 Chrome 目录权限。" >&2
     exit 1
 fi
 
 echo ""
-echo "Keyseal 本地桥接已安装 (macOS)"
+echo "Keyseal 本地桥接已安装 (macOS · Google Chrome)"
 echo "  扩展 ID  : $EXTENSION_ID"
 echo "  主机程序 : $INSTALLED_BINARY"
-echo "  主机清单 :$INSTALLED_BROWSERS"
-if [ -n "$SKIPPED_BROWSERS" ]; then
-    echo "  未写入   :$SKIPPED_BROWSERS"
-fi
+echo "  主机清单 : $MANIFEST_PATH"
+echo "  提示     : macOS 当前仅适配 Google Chrome；Edge / Brave / Chromium 暂不适配。"
 echo ""
 echo "下一步："
-echo "  1. 打开 chrome://extensions 或 edge://extensions"
+echo "  1. 打开 chrome://extensions"
 echo "  2. 开启「开发者模式」->「加载已解压的扩展程序」"
 echo "  3. 选择目录: $REPO_ROOT/browser-extension"
-echo "  4. 先运行 Keyseal 桌面端创建保险库，再点击浏览器工具栏的 Keyseal 图标"
+echo "  4. 先运行 Keyseal 桌面端创建保险库，再点击 Chrome 工具栏的 Keyseal 图标"
 echo "  5. 更新扩展后请在扩展管理页点「重新加载」，并刷新目标页面"
 echo ""
 echo "卸载：$SCRIPT_DIR/uninstall-native-host.sh（不会删除保险库）"
