@@ -78,15 +78,15 @@ Keyseal 使用 Argon2id + XChaCha20-Poly1305 本地加密、原子写入、自�
 
 ```bash
 cd docs
-npm install
-npm run docs:dev
+bun install
+bun run docs:dev
 ```
 
 构建静态站点：
 
 ```bash
-npm run docs:build
-npm run docs:preview
+bun run docs:build
+bun run docs:preview
 ```
 
 详见 [文档站开发](/dev/docs)。

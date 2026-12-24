@@ -4,12 +4,26 @@ Keyseal 用户与开发文档使用 VitePress 构建，源文件位于 `docs/`�
 
 ## 本地运行
 
-环境要求：Node.js 18+（本项目验证使用 Node v26）。
+环境要求：Bun 1.2+（本项目验证使用 Bun 1.4.4）。
+
+如果尚未安装 Bun：
+
+```bash
+# macOS / Linux
+curl -fsSL https://bun.sh/install | bash
+
+# Windows PowerShell
+powershell -c "irm bun.sh/install.ps1 | iex"
+
+bun --version
+```
+
+安装文档依赖并启动开发服务器：
 
 ```bash
 cd docs
-npm install
-npm run docs:dev
+bun install
+bun run docs:dev
 ```
 
 默认开发地址由 VitePress 输出（通常为 `http://localhost:5173`）。修改 Markdown 或 `.vitepress/config.mts` 后会自动热更新。
@@ -18,8 +32,8 @@ npm run docs:dev
 
 ```bash
 cd docs
-npm run docs:build
-npm run docs:preview
+bun run docs:build
+bun run docs:preview
 ```
 
 静态产物输出到 `docs/.vitepress/dist/`，预览服务器会展示生产构建结果。
@@ -27,7 +41,7 @@ npm run docs:preview
 如果需要部署到子路径（例如 GitHub Pages 的 `/keyseal/`）：
 
 ```bash
-DOCS_BASE=/keyseal/ npm run docs:build
+DOCS_BASE=/keyseal/ bun run docs:build
 ```
 
 `DOCS_BASE` 会写入 VitePress 的 `base`。
@@ -78,7 +92,7 @@ docs/
 1. 在 `docs/guide/` 或 `docs/dev/` 新建 `.md`；
 2. 在 `docs/.vitepress/config.mts` 对应 `sidebar` 中添加 `{ text, link }`；
 3. 使用站内绝对路径链接，例如 `[安装](/guide/installation)`；
-4. 运行 `npm run docs:build` 检查死链与构建错误。
+4. 运行 `bun run docs:build` 检查死链与构建错误。
 
 ## 图片
 

@@ -165,9 +165,9 @@ cargo run --release -p keyseal-cred-demo
 
 ```bash
 cd docs
-npm install
-npm run docs:build
-npm run docs:preview
+bun install
+bun run docs:build
+bun run docs:preview
 ```
 
 - [ ] 文档站构建无死链错误；

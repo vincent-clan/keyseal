@@ -10,7 +10,7 @@ Keyseal 目前以源码构建为主，没有提供图形化安装包。下面按
 | Cargo | 随 Rust 工具链安装 |
 | Git | 拉取仓库；私有仓库需要可访问 GitHub 的凭据 |
 | 平台构建工具 | Windows：MSVC Build Tools；macOS：Xcode Command Line Tools；Linux：桌面开发库（见下文） |
-| Node.js | 仅构建本文档站需要，运行桌面端不需要 |
+| Bun | 仅构建本文档站需要，运行桌面端不需要（建议 1.2+，已验证 1.4.4） |
 
 先确认 Rust 工具链：
 

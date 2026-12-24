@@ -6,7 +6,7 @@ A cross-platform local password manager built with Rust + egui, inspired by Appl
 
 > Current version: `0.1.0` (desktop on Windows / macOS / Linux; browser autofill on Windows (Chrome / Edge) and macOS (Chrome); Credential Provider on Windows only). Private repository: <https://github.com/vincent-clan/keyseal>
 >
-> Full documentation site (VitePress): see `docs/`. Local preview: `cd docs && npm install && npm run docs:dev`.
+> Full documentation site (VitePress): see `docs/`. Local preview with Bun: `cd docs && bun install && bun run docs:dev`.
 
 | Lock screen | Main window (passwords, TOTP, passkeys, secure notes) |
 | --- | --- |

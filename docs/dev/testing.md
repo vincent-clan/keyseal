@@ -72,14 +72,14 @@ macOS 当前只适配 Google Chrome；Edge / Brave / Chromium 的 manifest 不�
 
 ```bash
 cd docs
-npm install
-npm run docs:build
+bun install
+bun run docs:build
 ```
 
 构建无死链错误后再运行：
 
 ```bash
-npm run docs:preview
+bun run docs:preview
 ```
 
 ## 提交前建议

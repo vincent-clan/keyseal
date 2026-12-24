@@ -6,7 +6,7 @@
 
 > 当前版本：`0.1.0`（桌面端 Windows / macOS / Linux；浏览器自动填充支持 Windows（Chrome / Edge）与 macOS（Chrome）；Windows 额外提供 Credential Provider）。仓库为私有：<https://github.com/vincent-clan/keyseal>
 >
-> 完整文档站（VitePress）：见 `docs/`。本地启动：`cd docs && npm install && npm run docs:dev`。
+> 完整文档站（VitePress）：见 `docs/`。使用 Bun 本地启动：`cd docs && bun install && bun run docs:dev`。
 
 | 解锁界面 | 主界面（密码、TOTP、Passkey、安全笔记） |
 | --- | --- |
