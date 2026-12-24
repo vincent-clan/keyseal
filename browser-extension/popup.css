@@ -269,6 +269,11 @@ input:focus {
   text-overflow: ellipsis;
 }
 
+.item-title span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .item-sub {
   color: var(--secondary);
   font-size: 11px;
@@ -297,6 +302,55 @@ input:focus {
 
 .fill-button:hover {
   background: var(--accent-hover);
+}
+
+.item-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+
+.button-small {
+  padding: 6px 9px;
+  font-size: 11px;
+}
+
+.otp-button {
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.otp-button:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.totp-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.totp-code {
+  font-weight: 700;
+  letter-spacing: 0.8px;
+}
+
+.totp-remaining {
+  color: var(--tertiary);
+  font-size: 10px;
+}
+
+.passkey-hint {
+  margin: 12px 2px 0;
+  color: var(--tertiary);
+  font-size: 10.5px;
+  line-height: 1.5;
 }
 
 .empty {

@@ -11,6 +11,7 @@ name = "keyseal-native-host"
 path = "src/main.rs"
 
 [dependencies]
+base64 = "0.22"
 keyseal-core = { path = "../keyseal-core" }
 serde.workspace = true
 serde_json.workspace = true
@@ -19,4 +20,6 @@ uuid.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+p256 = { version = "0.13.2", features = ["ecdsa"] }
+sha2 = "0.10"
 tempfile = "3"

@@ -9,6 +9,9 @@ const state = {
   query: "",
   busy: false,
   searchTimer: null,
+  totp: new Map(),
+  totpInflight: new Set(),
+  ticker: null,
 };
 
 function showNotice(message) {
@@ -30,6 +33,7 @@ function setStatus(text, kind) {
 
 function showUnlock(message) {
   state.unlocked = false;
+  state.totp.clear();
   $("lockButton").hidden = true;
   $("unlockPanel").hidden = false;
   $("vaultPanel").hidden = true;
@@ -109,6 +113,69 @@ function initialOf(title) {
   return ch.toUpperCase();
 }
 
+function cacheTotp(id, result) {
+  const entry = {
+    pretty: result.pretty || result.code || "",
+    code: result.code || "",
+    expiresAt: Date.now() + Math.max(1, Number(result.remaining) || 1) * 1000,
+    period: Number(result.period) || 30,
+    digits: Number(result.digits) || 6,
+  };
+  state.totp.set(id, entry);
+  return entry;
+}
+
+async function fetchTotp(id, force) {
+  const existing = state.totp.get(id);
+  if (!force && existing && existing.expiresAt > Date.now() + 150) return existing;
+  if (state.totpInflight.has(id)) return existing || null;
+  state.totpInflight.add(id);
+  try {
+    const result = await sendNative("totp", { id });
+    const entry = cacheTotp(id, result);
+    updateTotpDisplays();
+    return entry;
+  } catch (error) {
+    const codeEl = document.querySelector(`[data-totp-code="${id}"]`);
+    if (codeEl) codeEl.textContent = error.code === "locked" ? "已锁定" : "—";
+    throw error;
+  } finally {
+    state.totpInflight.delete(id);
+  }
+}
+
+function updateTotpDisplays() {
+  if (!state.unlocked) return;
+  for (const codeEl of document.querySelectorAll("[data-totp-code]")) {
+    const id = codeEl.getAttribute("data-totp-code");
+    const remainEl = document.querySelector(`[data-totp-remaining="${id}"]`);
+    const entry = state.totp.get(id);
+    if (!entry) {
+      if (!state.totpInflight.has(id)) void fetchTotp(id).catch(() => {});
+      continue;
+    }
+    const remaining = Math.max(0, Math.ceil((entry.expiresAt - Date.now()) / 1000));
+    if (remaining <= 0) {
+      codeEl.textContent = "更新中…";
+      if (remainEl) remainEl.textContent = "";
+      if (!state.totpInflight.has(id)) void fetchTotp(id, true).catch(() => {});
+      continue;
+    }
+    codeEl.textContent = entry.pretty;
+    if (remainEl) remainEl.textContent = `${remaining}s`;
+  }
+}
+
+function ensureTotpForItems() {
+  for (const item of state.items) {
+    if (!item.has_totp) continue;
+    if (!state.totp.has(item.id) && !state.totpInflight.has(item.id)) {
+      void fetchTotp(item.id).catch(() => {});
+    }
+  }
+  updateTotpDisplays();
+}
+
 function renderItems() {
   const list = $("list");
   list.textContent = "";
@@ -156,17 +223,47 @@ function renderItems() {
     sub.className = "item-sub";
     sub.textContent = [item.username, item.url].filter(Boolean).join(" · ") || "无用户名";
     main.appendChild(sub);
+
+    if (item.has_totp) {
+      const totpLine = document.createElement("div");
+      totpLine.className = "totp-line";
+      const code = document.createElement("span");
+      code.className = "totp-code";
+      code.setAttribute("data-totp-code", item.id);
+      code.textContent = "读取中…";
+      const remaining = document.createElement("span");
+      remaining.className = "totp-remaining";
+      remaining.setAttribute("data-totp-remaining", item.id);
+      totpLine.appendChild(code);
+      totpLine.appendChild(remaining);
+      main.appendChild(totpLine);
+    }
     row.appendChild(main);
 
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "fill-button";
-    button.textContent = "填充";
-    button.addEventListener("click", () => fillItem(item.id, button));
-    row.appendChild(button);
+    const actions = document.createElement("div");
+    actions.className = "item-actions";
+
+    if (item.has_password !== false) {
+      const fillButton = document.createElement("button");
+      fillButton.type = "button";
+      fillButton.className = "fill-button button-small";
+      fillButton.textContent = "填充";
+      fillButton.addEventListener("click", () => fillItem(item.id, fillButton, "login"));
+      actions.appendChild(fillButton);
+    }
+    if (item.has_totp) {
+      const otpButton = document.createElement("button");
+      otpButton.type = "button";
+      otpButton.className = "fill-button otp-button button-small";
+      otpButton.textContent = "验证码";
+      otpButton.addEventListener("click", () => fillItem(item.id, otpButton, "totp"));
+      actions.appendChild(otpButton);
+    }
+    row.appendChild(actions);
 
     list.appendChild(row);
   }
+  ensureTotpForItems();
 }
 
 async function refreshList() {
@@ -192,28 +289,80 @@ async function refreshList() {
   }
 }
 
-async function fillItem(id, button) {
+async function sendToTab(message) {
+  try {
+    return await chrome.tabs.sendMessage(state.tabId, message);
+  } catch {
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId: state.tabId },
+        files: ["content.js"],
+      });
+    } catch (err) {
+      throw {
+        code: "fill_failed",
+        message:
+          "无法在当前页面运行填充：" +
+          (err && err.message ? err.message : "请刷新页面后重试"),
+      };
+    }
+    return chrome.tabs.sendMessage(state.tabId, message);
+  }
+}
+
+async function fillItem(id, button, mode) {
   if (state.busy || state.tabId === null) return;
   state.busy = true;
+  const originalText = button.textContent;
   button.disabled = true;
-  button.textContent = "填充中…";
+  button.textContent = mode === "totp" ? "读取中…" : "填充中…";
   showNotice("");
-  let credential;
+  let credential = null;
   try {
+    if (mode === "totp") {
+      const totp = await sendNative("totp", { id });
+      cacheTotp(id, totp);
+      const response = await sendToTab({
+        type: "keyseal.fill",
+        otpOnly: true,
+        otpCode: totp.code,
+      });
+      if (!response || !response.ok) {
+        throw {
+          code: "fill_failed",
+          message: (response && response.reason) || "页面没有可填充的验证码输入框",
+        };
+      }
+      setStatus("已填充验证码", "ok");
+      button.textContent = "已填充";
+      setTimeout(() => window.close(), 280);
+      return;
+    }
+
     credential = await sendNative("get", { id });
-    await chrome.scripting.executeScript({
-      target: { tabId: state.tabId },
-      files: ["fill.js"],
-    });
-    const response = await chrome.tabs.sendMessage(state.tabId, {
+    let totpCode = "";
+    if (credential.has_totp) {
+      try {
+        const totp = await sendNative("totp", { id });
+        cacheTotp(id, totp);
+        totpCode = totp.code;
+      } catch {
+        totpCode = "";
+      }
+    }
+    const response = await sendToTab({
       type: "keyseal.fill",
       username: credential.username,
       password: credential.password,
+      totpCode,
     });
     if (!response || !response.ok) {
-      throw { code: "fill_failed", message: response?.reason || "页面没有可填充的密码输入框" };
+      throw {
+        code: "fill_failed",
+        message: (response && response.reason) || "页面没有可填充的密码输入框",
+      };
     }
-    setStatus("已填充到当前页面", "ok");
+    setStatus(response.filledOtp ? "已填充登录信息和验证码" : "已填充到当前页面", "ok");
     button.textContent = "已填充";
     setTimeout(() => window.close(), 280);
   } catch (error) {
@@ -223,7 +372,7 @@ async function fillItem(id, button) {
       showNotice(nativeErrorText(error));
       setStatus("填充失败", "bad");
       button.disabled = false;
-      button.textContent = "填充";
+      button.textContent = originalText;
     }
   } finally {
     credential = null;
@@ -264,6 +413,7 @@ async function lockVault() {
   }
   state.items = [];
   state.query = "";
+  state.totp.clear();
   $("searchInput").value = "";
   showUnlock();
   setStatus("已锁定", "");
@@ -283,6 +433,7 @@ async function init() {
     clearTimeout(state.searchTimer);
     state.searchTimer = setTimeout(refreshList, 180);
   });
+  state.ticker = setInterval(updateTotpDisplays, 500);
 
   const tab = await activeTab();
   if (!tab) {

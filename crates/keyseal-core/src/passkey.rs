@@ -51,6 +51,14 @@ pub struct PasskeyAssertion {
     pub signature_der: Vec<u8>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PasskeyAttestation {
+    /// `authData` with attested credential data appended (registration).
+    pub auth_data: Vec<u8>,
+    /// CBOR `attestationObject` with `fmt: "none"` and an empty statement.
+    pub attestation_object: Vec<u8>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct PasskeyExport {
     format: String,
@@ -171,6 +179,24 @@ impl PasskeyData {
         Ok(*self.signing_key()?.verifying_key())
     }
 
+    /// DER SubjectPublicKeyInfo (SPKI) for the P-256 public key, matching
+    /// `AuthenticatorAttestationResponse.getPublicKey()`.
+    pub fn public_key_spki(&self) -> Result<Vec<u8>> {
+        let point = self.verifying_key()?.to_encoded_point(false);
+        let bytes = point.as_bytes();
+        if bytes.len() != 65 || bytes[0] != 0x04 {
+            return Err(CoreError::InvalidKey("无法编码 P-256 公钥".into()));
+        }
+        const P256_SPKI_PREFIX: [u8; 26] = [
+            0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06,
+            0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
+        ];
+        let mut out = Vec::with_capacity(P256_SPKI_PREFIX.len() + bytes.len());
+        out.extend_from_slice(&P256_SPKI_PREFIX);
+        out.extend_from_slice(bytes);
+        Ok(out)
+    }
+
     pub fn credential_id(&self) -> Result<Vec<u8>> {
         decode_b64("credential_id", &self.credential_id_b64)
     }
@@ -192,9 +218,7 @@ impl PasskeyData {
         let rp_hash = Sha256::digest(self.rp_id.as_bytes());
         let mut authenticator_data = Vec::with_capacity(37);
         authenticator_data.extend_from_slice(&rp_hash);
-        // User Present (0x01), optionally User Verified (0x04).
-        let flags = 0x01 | if user_verified { 0x04 } else { 0 };
-        authenticator_data.push(flags);
+        authenticator_data.push(self.flags(user_verified, false));
         authenticator_data.extend_from_slice(&sign_count.to_be_bytes());
 
         let signing_key = self.signing_key()?;
@@ -206,6 +230,59 @@ impl PasskeyData {
             authenticator_data,
             signature_der: signature.to_der().as_bytes().to_vec(),
         })
+    }
+
+    /// Builds the WebAuthn registration response pieces: authenticator data
+    /// carrying the attested ES256 credential and a `none` attestation object.
+    pub fn registration_attestation(&self, user_verified: bool) -> Result<PasskeyAttestation> {
+        self.validate()?;
+        let rp_hash = Sha256::digest(self.rp_id.as_bytes());
+        let credential_id = self.credential_id()?;
+        let cose = decode_b64("public_key_cose", &self.public_key_cose_b64)?;
+        let credential_id_len = u16::try_from(credential_id.len())
+            .map_err(|_| CoreError::InvalidKey("凭据 ID 过长".into()))?;
+
+        let mut auth_data = Vec::with_capacity(37 + 16 + 2 + credential_id.len() + cose.len());
+        auth_data.extend_from_slice(&rp_hash);
+        auth_data.push(self.flags(user_verified, true));
+        auth_data.extend_from_slice(&self.sign_count.to_be_bytes());
+        // AAGUID: all zeros for a software authenticator without a model id.
+        auth_data.extend_from_slice(&[0u8; 16]);
+        auth_data.extend_from_slice(&credential_id_len.to_be_bytes());
+        auth_data.extend_from_slice(&credential_id);
+        auth_data.extend_from_slice(&cose);
+
+        // CBOR map(3) { "fmt": "none", "attStmt": map(0), "authData": bytes }
+        let mut attestation_object = Vec::with_capacity(auth_data.len() + 32);
+        attestation_object.push(0xa3);
+        cbor_text(&mut attestation_object, "fmt");
+        cbor_text(&mut attestation_object, "none");
+        cbor_text(&mut attestation_object, "attStmt");
+        attestation_object.push(0xa0);
+        cbor_text(&mut attestation_object, "authData");
+        cbor_bytes(&mut attestation_object, &auth_data);
+
+        Ok(PasskeyAttestation {
+            auth_data,
+            attestation_object,
+        })
+    }
+
+    fn flags(&self, user_verified: bool, attested_credential_data: bool) -> u8 {
+        let mut flags = 0x01; // User Present
+        if user_verified {
+            flags |= 0x04;
+        }
+        if attested_credential_data {
+            flags |= 0x40;
+        }
+        if self.backup_eligible {
+            flags |= 0x08;
+        }
+        if self.backup_state {
+            flags |= 0x10;
+        }
+        flags
     }
 
     pub fn export_bundle(&self) -> Result<String> {
@@ -332,6 +409,11 @@ fn cbor_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
     out.extend_from_slice(bytes);
 }
 
+fn cbor_text(out: &mut Vec<u8>, text: &str) {
+    cbor_head(out, 3, text.len() as u64);
+    out.extend_from_slice(text.as_bytes());
+}
+
 fn cbor_head(out: &mut Vec<u8>, major: u8, value: u64) {
     let prefix = major << 5;
     if value < 24 {
@@ -399,7 +481,7 @@ mod tests {
         let client_data_hash: [u8; 32] = client_data_hash.into();
         let assertion = passkey.sign_assertion(&client_data_hash, true, 7).unwrap();
         assert_eq!(assertion.authenticator_data.len(), 37);
-        assert_eq!(assertion.authenticator_data[32], 0x05);
+        assert_eq!(assertion.authenticator_data[32], 0x1d);
         assert_eq!(&assertion.authenticator_data[33..37], &7u32.to_be_bytes());
 
         let mut message = assertion.authenticator_data.clone();
@@ -432,6 +514,62 @@ mod tests {
         assert!(PasskeyData::import_bundle(&tampered.to_string()).is_err());
 
         assert!(PasskeyData::import_bundle("{}").is_err());
+    }
+
+    #[test]
+    fn registration_attestation_contains_credential_and_self_attests() {
+        let passkey = PasskeyData::generate(
+            "example.com",
+            "Example",
+            "alice@example.com",
+            "Alice",
+            true,
+            false,
+        )
+        .unwrap();
+        let attestation = passkey.registration_attestation(true).unwrap();
+        let cred_id = passkey.credential_id().unwrap();
+        let cose = URL_SAFE_NO_PAD
+            .decode(&passkey.public_key_cose_b64)
+            .unwrap();
+        assert_eq!(
+            attestation.auth_data.len(),
+            37 + 16 + 2 + cred_id.len() + cose.len()
+        );
+        assert_eq!(
+            &attestation.auth_data[..32],
+            Sha256::digest(b"example.com").as_slice()
+        );
+        assert_eq!(attestation.auth_data[32], 0x45);
+        assert_eq!(&attestation.auth_data[33..37], &[0, 0, 0, 0]);
+        assert_eq!(&attestation.auth_data[37..53], &[0u8; 16]);
+        assert_eq!(
+            u16::from_be_bytes([attestation.auth_data[53], attestation.auth_data[54]]) as usize,
+            cred_id.len()
+        );
+        assert_eq!(&attestation.auth_data[55..55 + cred_id.len()], cred_id);
+        assert_eq!(&attestation.auth_data[55 + cred_id.len()..], cose);
+        let spki = passkey.public_key_spki().unwrap();
+        assert_eq!(spki.len(), 91);
+        assert_eq!(&spki[..2], &[0x30, 0x59]);
+        assert_eq!(
+            &spki[26..],
+            passkey
+                .verifying_key()
+                .unwrap()
+                .to_encoded_point(false)
+                .as_bytes()
+        );
+        // CBOR map(3) header + "fmt"/"none" + "attStmt"/{} + "authData"/bytes.
+        assert_eq!(attestation.attestation_object.first(), Some(&0xa3));
+        assert!(attestation
+            .attestation_object
+            .windows(4)
+            .any(|w| w == b"none"));
+        assert!(attestation
+            .attestation_object
+            .windows(8)
+            .any(|w| w == b"authData"));
     }
 
     #[test]

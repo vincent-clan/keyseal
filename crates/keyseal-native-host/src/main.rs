@@ -9,9 +9,14 @@ use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
+use keyseal_core::model::now_unix;
+use keyseal_core::passkey::normalize_rp_id;
 use keyseal_core::storage;
+use keyseal_core::totp::TotpCode;
 use keyseal_core::vault::VaultSession;
-use keyseal_core::{CoreError, Item, ItemData};
+use keyseal_core::{CoreError, Item, ItemData, PasskeyData, Vault};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use url::Url;
@@ -143,6 +148,12 @@ impl Host {
             }
             "find" => self.handle_find(id, &request.params),
             "get" => self.handle_get(id, &request.params),
+            "totp" => self.handle_totp(id, &request.params),
+            "totp_for_url" => self.handle_totp_for_url(id, &request.params),
+            "otp_available" => self.handle_otp_available(id, &request.params),
+            "passkey_list" => self.handle_passkey_list(id, &request.params),
+            "passkey_create" => self.handle_passkey_create(id, &request.params),
+            "passkey_assert" => self.handle_passkey_assert(id, &request.params),
             _ => Response::err(id, "unknown_method", "未知请求方法"),
         }
     }
@@ -287,6 +298,7 @@ impl Host {
                     "title": summary.item.title,
                     "username": login.username,
                     "url": login.url,
+                    "has_password": !login.password.is_empty(),
                     "has_totp": login.totp.is_some(),
                     "favorite": summary.item.favorite,
                     "url_matched": summary.score == 2,
@@ -324,8 +336,8 @@ impl Host {
         let Some(login) = item.login() else {
             return Response::err(id, "not_a_login", "该条目不是密码条目");
         };
-        if login.password.is_empty() {
-            return Response::err(id, "empty_password", "该条目没有保存密码");
+        if login.password.is_empty() && login.totp.is_none() {
+            return Response::err(id, "empty_password", "该条目没有保存密码或验证码");
         }
         Response::ok(
             id,
@@ -335,9 +347,376 @@ impl Host {
                 "username": login.username,
                 "password": login.password,
                 "url": login.url,
+                "has_password": !login.password.is_empty(),
+                "has_totp": login.totp.is_some(),
             }),
         )
     }
+
+    fn handle_totp(&mut self, id: u64, params: &Value) -> Response {
+        if let Err(mut err) = self.refresh() {
+            err.id = id;
+            return err;
+        }
+        let Some(item_id) = params
+            .get("id")
+            .and_then(Value::as_str)
+            .and_then(|raw| Uuid::parse_str(raw).ok())
+        else {
+            return Response::err(id, "invalid_params", "条目 ID 无效");
+        };
+        let Some(unlocked) = self.unlocked.as_ref() else {
+            return Response::err(id, "locked", "保险库已锁定，请先输入主密码");
+        };
+        let Some(item) = unlocked.session.vault().get(item_id) else {
+            return Response::err(id, "not_found", "条目不存在");
+        };
+        let Some(config) = item.totp() else {
+            return Response::err(id, "no_totp", "该条目没有配置验证码");
+        };
+        match config.code_now() {
+            Ok(code) => Response::ok(id, totp_response(item, config, &code)),
+            Err(err) => Response::err(id, "totp_failed", err.to_string()),
+        }
+    }
+
+    fn handle_totp_for_url(&mut self, id: u64, params: &Value) -> Response {
+        if let Err(mut err) = self.refresh() {
+            err.id = id;
+            return err;
+        }
+        let Some(unlocked) = self.unlocked.as_ref() else {
+            return Response::err(id, "locked", "保险库已锁定，请先输入主密码");
+        };
+        let page_url = params.get("url").and_then(Value::as_str).unwrap_or("");
+        let Some(item) = find_url_totp(unlocked.session.vault(), page_url) else {
+            return Response::err(id, "not_found", "当前网站没有匹配的验证码");
+        };
+        let Some(config) = item.totp() else {
+            return Response::err(id, "no_totp", "该条目没有配置验证码");
+        };
+        match config.code_now() {
+            Ok(code) => Response::ok(id, totp_response(item, config, &code)),
+            Err(err) => Response::err(id, "totp_failed", err.to_string()),
+        }
+    }
+
+    fn handle_otp_available(&mut self, id: u64, params: &Value) -> Response {
+        if self.unlocked.is_none() {
+            return Response::ok(id, json!({ "locked": true, "available": false }));
+        }
+        if let Err(mut err) = self.refresh() {
+            err.id = id;
+            return err;
+        }
+        let Some(unlocked) = self.unlocked.as_ref() else {
+            return Response::ok(id, json!({ "locked": true, "available": false }));
+        };
+        let page_url = params.get("url").and_then(Value::as_str).unwrap_or("");
+        match find_url_totp(unlocked.session.vault(), page_url) {
+            Some(item) => Response::ok(
+                id,
+                json!({
+                    "locked": false,
+                    "available": true,
+                    "item_id": item.id.to_string(),
+                    "title": item.title,
+                    "issuer": item.totp().map(|t| t.issuer.clone()).unwrap_or_default(),
+                    "account": item.totp().map(|t| t.account.clone()).unwrap_or_default(),
+                }),
+            ),
+            None => Response::ok(id, json!({ "locked": false, "available": false })),
+        }
+    }
+
+    fn handle_passkey_list(&mut self, id: u64, params: &Value) -> Response {
+        if let Err(mut err) = self.refresh() {
+            err.id = id;
+            return err;
+        }
+        let Some(rp_raw) = params.get("rp_id").and_then(Value::as_str) else {
+            return Response::err(id, "invalid_params", "缺少 rp_id");
+        };
+        let rp_id = match normalize_rp_id(rp_raw) {
+            Ok(value) => value,
+            Err(err) => return Response::err(id, "invalid_params", err.to_string()),
+        };
+        let Some(unlocked) = self.unlocked.as_ref() else {
+            return Response::err(id, "locked", "保险库已锁定，请先输入主密码");
+        };
+        let mut passkeys: Vec<&Item> = unlocked
+            .session
+            .vault()
+            .items
+            .iter()
+            .filter(|item| item.passkey().is_some_and(|p| p.rp_id == rp_id))
+            .collect();
+        passkeys.sort_by(|a, b| {
+            b.favorite
+                .cmp(&a.favorite)
+                .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        let items: Vec<Value> = passkeys
+            .iter()
+            .filter_map(|item| {
+                let passkey = item.passkey()?;
+                Some(json!({
+                    "id": item.id.to_string(),
+                    "title": item.title,
+                    "rp_id": passkey.rp_id,
+                    "rp_name": passkey.rp_name,
+                    "user_name": passkey.user_name,
+                    "user_display_name": passkey.user_display_name,
+                    "credential_id_b64": passkey.credential_id_b64,
+                    "last_used_at": passkey.last_used_at,
+                }))
+            })
+            .collect();
+        Response::ok(id, json!({ "rp_id": rp_id, "items": items }))
+    }
+
+    fn handle_passkey_create(&mut self, id: u64, params: &Value) -> Response {
+        if let Err(mut err) = self.refresh() {
+            err.id = id;
+            return err;
+        }
+        let Some(rp_raw) = params.get("rp_id").and_then(Value::as_str) else {
+            return Response::err(id, "invalid_params", "缺少 rp_id");
+        };
+        let rp_id = match normalize_rp_id(rp_raw) {
+            Ok(value) => value,
+            Err(err) => return Response::err(id, "invalid_params", err.to_string()),
+        };
+        let rp_name = params
+            .get("rp_name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let user_name = params
+            .get("user_name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let user_name = if user_name.is_empty() {
+            "passkey"
+        } else {
+            user_name
+        };
+        let user_display_name = params
+            .get("user_display_name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+
+        let excluded: Vec<&str> = params
+            .get("excluded_credential_ids")
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(Value::as_str)
+                    .filter(|value| !value.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let vault_path = self.vault_path.clone();
+        let Some(unlocked) = self.unlocked.as_mut() else {
+            return Response::err(id, "locked", "保险库已锁定，请先输入主密码");
+        };
+        if excluded.iter().any(|credential_id| {
+            unlocked
+                .session
+                .vault()
+                .credential_id_exists(credential_id, None)
+        }) {
+            return Response::err(id, "credential_exists", "该账号已经保存过通行密钥");
+        }
+
+        let mut passkey =
+            match PasskeyData::generate(&rp_id, rp_name, user_name, user_display_name, true, false)
+            {
+                Ok(passkey) => passkey,
+                Err(err) => return Response::err(id, "passkey_failed", err.to_string()),
+            };
+        if let Some(handle_raw) = params.get("user_handle_b64").and_then(Value::as_str) {
+            match URL_SAFE_NO_PAD.decode(handle_raw) {
+                Ok(handle) if !handle.is_empty() && handle.len() <= 64 => {
+                    passkey.user_handle_b64 = URL_SAFE_NO_PAD.encode(handle);
+                }
+                Ok(_) => {
+                    return Response::err(id, "invalid_params", "user handle 长度无效");
+                }
+                Err(_) => {
+                    return Response::err(id, "invalid_params", "user handle 不是有效的 Base64url");
+                }
+            }
+        }
+        if let Err(err) = passkey.validate() {
+            return Response::err(id, "invalid_params", err.to_string());
+        }
+        let attestation = match passkey.registration_attestation(true) {
+            Ok(attestation) => attestation,
+            Err(err) => return Response::err(id, "passkey_failed", err.to_string()),
+        };
+        let spki = match passkey.public_key_spki() {
+            Ok(spki) => spki,
+            Err(err) => return Response::err(id, "passkey_failed", err.to_string()),
+        };
+        let title = params
+            .get("title")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|title| !title.is_empty())
+            .unwrap_or(&passkey.rp_name);
+        let item = Item::new_passkey(title, "", passkey.clone());
+        let item_id = item.id;
+        let result = json!({
+            "id": item_id.to_string(),
+            "title": item.title,
+            "rp_id": passkey.rp_id,
+            "credential_id_b64": passkey.credential_id_b64,
+            "user_handle_b64": passkey.user_handle_b64,
+            "public_key_spki_b64": URL_SAFE_NO_PAD.encode(&spki),
+            "auth_data_b64": URL_SAFE_NO_PAD.encode(&attestation.auth_data),
+            "attestation_object_b64": URL_SAFE_NO_PAD.encode(&attestation.attestation_object),
+        });
+        unlocked.session.vault_mut().upsert(item);
+        if let Err(err) = unlocked.session.save() {
+            unlocked.session.vault_mut().remove(item_id);
+            return Response::err(id, "save_failed", err.to_string());
+        }
+        unlocked.mtime = file_mtime(&vault_path);
+        Response::ok(id, result)
+    }
+
+    fn handle_passkey_assert(&mut self, id: u64, params: &Value) -> Response {
+        if let Err(mut err) = self.refresh() {
+            err.id = id;
+            return err;
+        }
+        let Some(rp_raw) = params.get("rp_id").and_then(Value::as_str) else {
+            return Response::err(id, "invalid_params", "缺少 rp_id");
+        };
+        let rp_id = match normalize_rp_id(rp_raw) {
+            Ok(value) => value,
+            Err(err) => return Response::err(id, "invalid_params", err.to_string()),
+        };
+        let Some(hash_raw) = params.get("client_data_hash").and_then(Value::as_str) else {
+            return Response::err(id, "invalid_params", "缺少 client_data_hash");
+        };
+        let hash_bytes = match URL_SAFE_NO_PAD.decode(hash_raw) {
+            Ok(bytes) if bytes.len() == 32 => bytes,
+            _ => {
+                return Response::err(id, "invalid_params", "client_data_hash 必须是 32 字节");
+            }
+        };
+        let mut client_data_hash = [0u8; 32];
+        client_data_hash.copy_from_slice(&hash_bytes);
+        let user_verified = params
+            .get("user_verified")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let credential_id = params
+            .get("credential_id")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty());
+
+        let vault_path = self.vault_path.clone();
+        let Some(unlocked) = self.unlocked.as_mut() else {
+            return Response::err(id, "locked", "保险库已锁定，请先输入主密码");
+        };
+        let found = unlocked
+            .session
+            .vault()
+            .items
+            .iter()
+            .enumerate()
+            .find_map(|(index, item)| {
+                let passkey = item.passkey()?;
+                if passkey.rp_id != rp_id {
+                    return None;
+                }
+                if let Some(wanted) = credential_id {
+                    if passkey.credential_id_b64 != wanted {
+                        return None;
+                    }
+                }
+                Some((index, passkey.clone()))
+            });
+        let Some((index, passkey)) = found else {
+            return Response::err(id, "not_found", "当前网站没有匹配的 Keyseal 通行密钥");
+        };
+        let new_count = passkey.sign_count.saturating_add(1);
+        let assertion = match passkey.sign_assertion(&client_data_hash, user_verified, new_count) {
+            Ok(assertion) => assertion,
+            Err(err) => return Response::err(id, "passkey_failed", err.to_string()),
+        };
+        {
+            let vault = unlocked.session.vault_mut();
+            if let Some(item) = vault.items.get_mut(index) {
+                if let Some(passkey) = item.passkey_mut() {
+                    passkey.sign_count = new_count;
+                    passkey.last_used_at = Some(now_unix());
+                }
+                item.touch();
+            }
+        }
+        if let Err(err) = unlocked.session.save() {
+            return Response::err(id, "save_failed", err.to_string());
+        }
+        unlocked.mtime = file_mtime(&vault_path);
+        Response::ok(
+            id,
+            json!({
+                "credential_id_b64": passkey.credential_id_b64,
+                "user_handle_b64": passkey.user_handle_b64,
+                "authenticator_data_b64": URL_SAFE_NO_PAD.encode(&assertion.authenticator_data),
+                "signature_b64": URL_SAFE_NO_PAD.encode(&assertion.signature_der),
+                "sign_count": new_count,
+            }),
+        )
+    }
+}
+
+fn totp_response(item: &Item, config: &keyseal_core::TotpConfig, code: &TotpCode) -> Value {
+    json!({
+        "item_id": item.id.to_string(),
+        "title": item.title,
+        "issuer": config.issuer,
+        "account": config.account,
+        "code": code.code,
+        "pretty": code.pretty(),
+        "remaining": code.remaining,
+        "period": code.period,
+        "digits": config.digits,
+    })
+}
+
+fn find_url_totp<'a>(vault: &'a Vault, page_url: &str) -> Option<&'a Item> {
+    let page = page_host(page_url)?;
+    let mut matches: Vec<(u8, &Item)> = vault
+        .items
+        .iter()
+        .filter(|item| item.totp().is_some())
+        .filter_map(|item| {
+            let login = item.login()?;
+            let entry = entry_host(&login.url)?;
+            if !hosts_match(&page, &entry) {
+                return None;
+            }
+            let score = if page == entry { 2 } else { 1 };
+            Some((score, item))
+        })
+        .collect();
+    matches.sort_by(|(a_score, a), (b_score, b)| {
+        b_score
+            .cmp(a_score)
+            .then_with(|| b.favorite.cmp(&a.favorite))
+            .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    matches.into_iter().next().map(|(_, item)| item)
 }
 
 fn resolve_vault_path() -> PathBuf {
@@ -355,7 +734,7 @@ fn file_mtime(path: &PathBuf) -> Option<SystemTime> {
 
 fn is_fillable_login(item: &Item) -> bool {
     match &item.data {
-        ItemData::Login(login) => !login.password.is_empty(),
+        ItemData::Login(login) => !login.password.is_empty() || login.totp.is_some(),
         _ => false,
     }
 }

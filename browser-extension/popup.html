@@ -13,7 +13,7 @@
           <img src="icons/icon32.png" alt="" width="24" height="24" />
           <div>
             <strong>Keyseal</strong>
-            <span>本地密码填充</span>
+            <span>本地密码、验证码与通行密钥</span>
           </div>
         </div>
         <button id="lockButton" class="ghost" type="button" hidden>锁定</button>
@@ -65,6 +65,10 @@
           <p id="emptyTitle">当前网站没有匹配项</p>
           <p id="emptyHint" class="hint">在上方搜索保险库，或确认条目中保存的网站地址。</p>
         </div>
+
+        <p class="passkey-hint">
+          通行密钥（Passkey）：网页调用 WebAuthn 时，Keyseal 会自动弹出并完成注册或登录。
+        </p>
       </section>
 
       <footer class="footer">

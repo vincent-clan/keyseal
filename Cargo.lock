@@ -2246,9 +2246,12 @@ dependencies = [
 name = "keyseal-native-host"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "keyseal-core",
+ "p256",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "url",
  "uuid",
