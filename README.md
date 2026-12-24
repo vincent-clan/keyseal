@@ -1,87 +1,89 @@
-# Keyseal（钥印）
+# Keyseal
 
-用 Rust + egui 实现的跨平台本地密码管理器，交互参考 Apple「密码」App：三栏布局、本地加密保险库、密码生成器、TOTP 验证码与恢复码、Passkey 通行密钥、安全笔记，并已对接 **浏览器自动填充**：密码、TOTP 验证码、Passkey/WebAuthn 扩展 + 本机原生消息桥接，Windows 支持 Chrome / Edge，macOS 当前仅适配 Chrome；Windows 另有 Windows Credential UI 的 Credential Provider。
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-> 当前版本：`0.1.0`（桌面端 Windows / macOS / Linux；浏览器自动填充支持 Windows（Chrome / Edge）与 macOS（Chrome）；Windows 额外提供 Credential Provider）。仓库为私有：<https://github.com/vincent-clan/keyseal>
+A cross-platform local password manager built with Rust + egui, inspired by Apple's Passwords app: three-pane layout, locally encrypted vault, password generator, TOTP codes and recovery codes, passkeys, and secure notes. It also integrates **browser autofill**: a Chrome/Edge extension for passwords, TOTP codes and Passkey/WebAuthn, plus a native messaging host. Windows supports Chrome / Edge and also ships a Windows Credential UI Credential Provider; macOS currently supports Chrome only.
 
-| 解锁界面 | 主界面（密码、TOTP、Passkey、安全笔记） |
+> Current version: `0.1.0` (desktop on Windows / macOS / Linux; browser autofill on Windows (Chrome / Edge) and macOS (Chrome); Credential Provider on Windows only). Private repository: <https://github.com/vincent-clan/keyseal>
+
+| Lock screen | Main window (passwords, TOTP, passkeys, secure notes) |
 | --- | --- |
-| ![解锁](docs/screenshots/lock-dark.png) | ![主界面](docs/screenshots/main-dark.png) |
+| ![Lock screen](docs/screenshots/lock-dark.png) | ![Main window](docs/screenshots/main-dark.png) |
 
-浏览器自动填充（Windows Chrome / Edge；macOS Chrome + 本机桥接）：密码填充、TOTP 实时验证码与网页 Passkey 弹窗。
+Browser autofill (Windows Chrome / Edge; macOS Chrome + native host): password fill, live TOTP codes and the web passkey overlay.
 
-| 扩展弹出面板（密码 + 实时 TOTP） | 网页 Passkey 选择弹窗 |
+| Extension popup (passwords + live TOTP) | Web passkey picker overlay |
 | --- | --- |
-| ![浏览器自动填充](docs/screenshots/browser-autofill.png) | ![Passkey 弹窗](docs/screenshots/passkey-overlay.png) |
+| ![Browser autofill](docs/screenshots/browser-autofill.png) | ![Passkey overlay](docs/screenshots/passkey-overlay.png) |
 
-## 功能
+## Features
 
-### 普通密码
-- 新建、编辑、删除、收藏密码条目：名称、网站、用户名、密码、备注。
-- 内置密码生成器（长度 8–64，字符类型可组合），侧边栏也可独立打开。
-- 密码默认以圆点遮蔽，可临时显示；一键复制密码 / 用户名 / 网站。
-- 搜索（标题、用户名、网址、备注、签发方、账号、Passkey 依赖方等）与分类筛选。
+### Passwords
+- Create, edit, delete and favorite login entries: title, website, username, password, notes.
+- Built-in password generator (length 8–64, configurable character classes); can also be opened standalone from the sidebar.
+- Passwords are masked by default with a temporary reveal toggle; one-click copy for password / username / website.
+- Search (title, username, URL, notes, issuer, account, passkey relying party, etc.) and category filters.
 
-### 双重验证（TOTP）与恢复码
-- 二维码图片（PNG / JPEG / WebP / BMP / GIF）解码 `otpauth://totp/...`；也支持剪贴板截图和手动粘贴链接/Base32 密钥。
-- SHA1 / SHA256 / SHA512，6 / 7 / 8 位，15 / 30 / 60 / 120 秒周期；详情与列表实时显示验证码及倒计时。
-- 恢复码：粘贴网站恢复码或生成 10 个离线备用码，支持显示/隐藏、逐条复制、复制全部。
-- 可展示条目二维码供迁移到手机验证器。
+### Two-factor authentication (TOTP) and recovery codes
+- Decode `otpauth://totp/...` from QR images (PNG / JPEG / WebP / BMP / GIF); also supports clipboard screenshots and manually pasted links/Base32 secrets.
+- SHA1 / SHA256 / SHA512, 6 / 7 / 8 digits, 15 / 30 / 60 / 120 second periods; live codes and countdowns in the detail view and list.
+- Recovery codes: paste site-provided recovery codes or generate 10 offline backup codes; reveal/hide, copy individually, or copy all.
+- Show an entry's QR code to migrate it to a phone authenticator.
 
-### Passkey 通行密钥
-- 生成真实 ES256（P-256）WebAuthn 凭据：随机私钥、credential ID、user handle、COSE 公钥、签名计数器、发现/备份属性。
-- 支持编辑元数据、导出 `.passkey.json`、导入校验（格式版本、私钥与 COSE 公钥一致性、重复凭据 ID）。
-- 核心库提供注册构造（`registration_attestation`：`none` 证明、authData、SPKI 公钥）与断言签名（`sign_assertion`）。
-- **浏览器 WebAuthn 接管**：扩展在网页调用 `navigator.credentials.create/get` 时弹出 Keyseal 授权窗口，完成 Passkey 注册（写入当前保险库）与登录断言（签名计数持久化），并支持「使用系统通行密钥」回退。详见下文「密码填充 → Passkey 自动填充」。
-- **范围说明**：尚未注册为 Windows/macOS 系统 Passkey Provider；移动端原生 Passkey Provider 尚未实现。
+### Passkeys
+- Generate real ES256 (P-256) WebAuthn credentials: random private key, credential ID, user handle, COSE public key, signature counter, discoverable/backup flags.
+- Edit metadata, export `.passkey.json`, and validate on import (format version, private key vs. COSE public key consistency, duplicate credential IDs).
+- The core library provides registration attestation (`registration_attestation`: `none` attestation, authData, SPKI public key) and assertion signing (`sign_assertion`).
+- **Browser WebAuthn takeover**: when a page calls `navigator.credentials.create/get`, the extension shows a Keyseal consent dialog, completes passkey registration (saved into the current vault) and login assertions (signature counter persisted), and offers a "use system passkey" fallback. See "Password autofill → Passkey autofill" below.
+- **Scope note**: not registered as a Windows/macOS system Passkey Provider; mobile native Passkey Providers are not implemented.
 
-### 密码填充（Windows / macOS）
+### Password autofill (Windows / macOS)
 
-浏览器没有统一的“密码填充 Provider”接口。真正能填充网页登录表单的机制是 **浏览器扩展 + 本机原生消息桥接**；Windows 与 macOS 共用同一个扩展和同一套 `com.keyseal.native` 本机协议。Windows 还额外提供系统登录/凭据提示用的 **Credential Provider**（仅 Windows）；macOS 不提供系统 Credential Provider，仅使用浏览器扩展 + 本机桥接。
+Browsers do not expose a unified "password fill provider" interface for web forms. The mechanism that actually fills login forms is the **browser extension + native messaging host**; Windows and macOS share the same extension and the same `com.keyseal.native` protocol. Windows additionally provides a **Credential Provider** for system sign-in/credential prompts (Windows only); macOS has no system Credential Provider and relies only on the browser extension + native host.
 
-#### 1. 浏览器自动填充（Windows：Chrome / Edge；macOS：Chrome，均已端到端验证）
-扩展：`browser-extension/`（Manifest V3，固定扩展 ID `iomnddeakpgnkboildmogmldncidocfj`）；本机桥接：`keyseal-native-host` / `keyseal-native-host.exe`（Rust，通过 Chrome Native Messaging 的 stdin/stdout 长度前缀 JSON 通信）。
+#### 1. Browser autofill (Windows: Chrome / Edge; macOS: Chrome — both verified end-to-end)
+Extension: `browser-extension/` (Manifest V3, fixed extension ID `iomnddeakpgnkboildmogmldncidocfj`); native host: `keyseal-native-host` / `keyseal-native-host.exe` (Rust, speaking Chrome Native Messaging's stdin/stdout length-prefixed JSON protocol).
 
-**能力总览**
+**Capabilities**
 
-| 能力 | 触发方式 | 行为 |
+| Capability | Trigger | Behavior |
 | --- | --- | --- |
-| 密码填充 | 点击工具栏 Keyseal 图标 →「填充」 | 按当前标签页域名匹配条目；填入用户名和密码；触发 `input`/`change` 事件 |
-| TOTP 验证码 | 弹窗每项实时显示 6/7/8 位验证码与倒计时；点「验证码」只填验证码；页面 OTP 输入框聚焦后出现右下角「填充验证码」浮标 | 支持单个 OTP 输入框（`autocomplete="one-time-code"` 等）与 4–8 个单字符分格输入框；点击「填充」时若页面已有 OTP 框，会同时填入密码和验证码 |
-| Passkey 注册/登录 | 网页调用 WebAuthn（`navigator.credentials.create/get`）时自动弹出 Keyseal 窗口 | 锁定态先输入主密码解锁；注册时生成 ES256 Passkey 并保存到保险库；登录时按 `rpId`/`allowCredentials` 筛选已保存 Passkey，选择后完成签名；可回退到系统通行密钥 |
+| Password fill | Click the Keyseal toolbar icon → "填充" (Fill) | Matches entries by the current tab's domain; fills username and password; dispatches `input`/`change` events |
+| TOTP codes | Each popup row shows a live 6/7/8-digit code and countdown; "验证码" fills only the OTP; focusing an OTP field on the page shows a bottom-right "填充验证码" chip | Supports single OTP fields (`autocomplete="one-time-code"`, etc.) and 4–8 single-character split inputs; "Fill" also fills the page OTP if present |
+| Passkey registration / login | Automatically opens the Keyseal dialog when the page calls WebAuthn (`navigator.credentials.create/get`) | Locked state asks for the master password first; registration creates and saves an ES256 passkey; login filters saved passkeys by `rpId`/`allowCredentials`, lets you pick one and signs; can fall back to the system passkey |
 
-**使用方式：密码自动填充**
-1. 打开目标登录页，点击浏览器工具栏的 Keyseal 图标；
-2. 输入主密码解锁（解锁会话保持到关闭浏览器、重新加载扩展或手动锁定）；
-3. 弹窗自动按当前域名匹配登录项，也可在搜索框搜索整个保险库；
-4. 点击条目的「填充」→ 用户名、密码写入当前页面顶层表单；若该条目配置了 TOTP 且页面有验证码输入框，会一并填入当前验证码。
+**Using password autofill**
+1. Open the target login page and click the Keyseal icon in the browser toolbar.
+2. Enter the master password to unlock (the unlocked session lasts until the browser closes, the extension reloads, or you lock manually).
+3. The popup matches logins for the current domain automatically; you can also search the whole vault.
+4. Click "填充" (Fill) on an entry → username and password are written into the top-level form; if the entry has TOTP configured and the page has an OTP field, the current code is filled too.
 
-**使用方式：TOTP 自动填充**
-1. 确保条目在桌面端已添加验证码（扫码或手动粘贴 `otpauth://` / Base32 密钥）并填写网站地址；
-2. 打开该网站，点击 Keyseal 图标解锁：
-   - 条目行会直接显示当前验证码与剩余秒数（到期自动刷新）；
-   - 点「验证码」只填充验证码输入框；点「填充」则密码 + 页面验证码一起填。
-3. 独立的两步验证页面：聚焦验证码输入框后，页面右下角出现 `Keyseal 验证码 / 填充验证码` 浮标，点击即填入当前验证码（无需打开弹窗）。浮标仅在保险库已解锁且当前域名匹配到带 TOTP 的条目时显示。
-4. 分格验证码（如 6 个单字符输入框）会自动逐格填入。
+**Using TOTP autofill**
+1. Add a TOTP secret to the entry in the desktop app (QR scan or manual `otpauth://` / Base32 paste) and set the website URL.
+2. Open that website and click the Keyseal icon to unlock:
+   - entry rows show the current code and remaining seconds (auto-refreshing on expiry);
+   - "验证码" fills only the OTP field; "填充" fills password + page OTP together.
+3. Standalone 2FA pages: focusing the OTP field shows a `Keyseal 验证码 / 填充验证码` chip at the bottom-right; click it to fill the current code without opening the popup. The chip only appears when the vault is unlocked and the current domain matches an entry with TOTP.
+4. Split OTP inputs (e.g. six single-character boxes) are filled digit by digit.
 
-**使用方式：Passkey 自动填充**
-1. 打开支持 Passkey 的网站，点击「注册通行密钥」/「使用通行密钥登录」按钮（或网站自动发起 WebAuthn 请求）；
-2. 页面弹出 Keyseal 窗口：
-   - 若保险库未解锁：先输入主密码，按 Enter 或点「解锁」；
-   - **注册**：核对网站与账号后点击「创建通行密钥」→ Passkey 保存到保险库的「通行密钥」分类；
-   - **登录**：在列表中选择已保存的通行密钥（默认第一条）→ 点击「使用所选通行密钥」；
-   - 点「使用系统通行密钥」可回退让浏览器自带认证器处理；点「取消」或按 Esc 返回 `NotAllowedError`。
-3. 注册/登录完成时，网页拿到标准 WebAuthn 结果对象（`PublicKeyCredential`、`clientDataJSON`、`attestationObject`、`signature`、`authenticatorData`、`userHandle`、SPKI 公钥等），可用于真实网站验证。
+**Using Passkey autofill**
+1. Open a site that supports passkeys and click "register passkey" / "sign in with a passkey" (or let the site initiate the WebAuthn request).
+2. The page shows the Keyseal dialog:
+   - if the vault is locked: enter the master password, press Enter or click "解锁" (Unlock);
+   - **register**: confirm the site and account, then click "创建通行密钥" (Create passkey) → the passkey is saved under the vault's "通行密钥" (Passkeys) category;
+   - **login**: pick a saved passkey from the list (the first is selected by default) → click "使用所选通行密钥" (Use selected passkey);
+   - click "使用系统通行密钥" (Use system passkey) to hand off to the browser authenticator; "取消" (Cancel) or Esc returns `NotAllowedError`.
+3. On completion the page receives standard WebAuthn result objects (`PublicKeyCredential`, `clientDataJSON`, `attestationObject`, `signature`, `authenticatorData`, `userHandle`, SPKI public key, etc.) that real sites can verify.
 
-**工作方式与安全边界**
-- `page.js` 在页面主世界 `document_start` 阶段拦截 `navigator.credentials.create/get`，只把 WebAuthn 参数序列化后通过 `postMessage` 交给隔离世界的 `bridge.js`；`bridge.js` 使用 closed shadow root 的弹窗收主密码与用户确认，页面脚本无法读取主密码输入。
-- 扩展会校验 `rpId` 必须是当前页面域名或其后缀（`sub.example.com` 可用 `example.com`，`evil-example.com` 不行），后台还会用 `sender.url` 再校验一次；内容脚本只能调用白名单方法（解锁、Passkey 列表/创建/断言、TOTP 查询），无法读取保险库搜索/密码接口。
-- 仅当用户明确点击「填充」/「验证码」/浮标时才按条目 ID 或域名读取对应密码/验证码；弹窗与浮标本身不展示密码。
-- Passkey 签名计数与 `last_used_at` 会写回加密保险库；桌面端修改保险库后桥接检测文件 mtime 并重新解密，主密码变更会要求重新解锁。
-- 站点匹配：`github.com` 与 `login.github.com` 互相匹配；拒绝 `evilgithub.com`、`github.com.evil.test` 等边界绕过。
-- 权限：`nativeMessaging`、`scripting`，以及 `http://*/*`、`https://*/*` 主机权限；内容脚本只在 http/https 顶层页面运行（`page.js` 主世界拦截 WebAuthn、`bridge.js` 隔离世界弹窗、`content.js` 隔离世界填充与 TOTP 浮标）。
+**How it works and security boundaries**
+- `page.js` runs in the page's main world at `document_start` and intercepts `navigator.credentials.create/get`, forwarding only serialized WebAuthn options via `postMessage` to `bridge.js` in the isolated world. `bridge.js` collects the master password and user confirmation in a dialog inside a closed shadow root, so page scripts cannot read the master password input.
+- The extension validates that `rpId` equals the current page host or a suffix parent (`sub.example.com` may use `example.com`; `evil-example.com` may not); the background worker re-validates against `sender.url`. Content scripts may only call whitelisted methods (unlock, passkey list/create/assert, TOTP queries) and cannot access vault search or password-fetching APIs.
+- Passwords/codes are only read for a specific entry ID or domain after an explicit user click on "Fill" / "Code" / the chip; the popup and chip never display passwords.
+- Passkey signature counters and `last_used_at` are written back to the encrypted vault. After the desktop app modifies the vault, the native host detects the file mtime and re-decrypts; a master password change forces a re-unlock.
+- Site matching: `github.com` and `login.github.com` match each other; boundary bypasses such as `evilgithub.com` and `github.com.evil.test` are rejected.
+- Permissions: `nativeMessaging`, `scripting`, and `http://*/*` / `https://*/*` host permissions. Content scripts only run on top-level http/https pages (`page.js` main-world WebAuthn interception, `bridge.js` isolated-world dialogs, `content.js` isolated-world filling and TOTP chip).
 
-**安装步骤（Windows，无需管理员）**
+**Installation (Windows, no administrator required)**
 
 ```powershell
 cd C:\Users\mermingren\Documents\keyseal
@@ -89,15 +91,15 @@ cargo build --release -p keyseal-native-host
 powershell -ExecutionPolicy Bypass -File packaging\windows\install-native-host.ps1
 ```
 
-然后在 Chrome 打开 `chrome://extensions`（Edge 打开 `edge://extensions`）：
-1. 打开「开发者模式」；
-2. 点「加载已解压的扩展程序」，选择 `browser-extension` 目录；
-3. 先运行桌面端 `keyseal` 创建保险库并保存至少一个密码条目（网站地址要填写，如 `https://github.com`）；如需 TOTP，在该条目添加验证码；Passkey 可直接在网页注册时保存，也可在桌面端预先创建；
-4. 打开目标登录页，按上文分别验证密码、TOTP、Passkey 流程。更新扩展文件后，请在扩展管理页点击「重新加载」，并刷新目标页面（`page.js`/`bridge.js` 在文档开始时注入）。
+Then open `chrome://extensions` in Chrome (or `edge://extensions` in Edge):
+1. Enable Developer mode.
+2. Click "Load unpacked" and select the `browser-extension` directory.
+3. Start the desktop `keyseal` app first to create a vault and save at least one password entry (with a website URL such as `https://github.com`); add a TOTP code to that entry if needed; passkeys can be created in the desktop app or during web registration.
+4. Open the target login page and verify password, TOTP and passkey flows above. After updating extension files, click "Reload" on the extensions page and refresh the target page (`page.js`/`bridge.js` are injected at document start).
 
-卸载桥接：`powershell -ExecutionPolicy Bypass -File packaging\windows\uninstall-native-host.ps1`，再在扩展管理页移除扩展。
+Uninstall the bridge: `powershell -ExecutionPolicy Bypass -File packaging\windows\uninstall-native-host.ps1`, then remove the extension from the extensions page.
 
-**安装步骤（macOS，无需管理员）**
+**Installation (macOS, no administrator required)**
 
 ```bash
 cd ~/keyseal
@@ -105,97 +107,97 @@ cargo build --release -p keyseal-native-host
 ./packaging/macos/install-native-host.sh
 ```
 
-脚本会把可执行文件安装到 `~/Library/Application Support/Keyseal/bin/keyseal-native-host`（`chmod +x`），并按 `browser-extension/manifest.json` 中的 `key` 计算固定扩展 ID（与 Windows 脚本相同算法），写入 Chrome 的 Native Messaging manifest（`name: "com.keyseal.native"`、`type: "stdio"`、`allowed_origins: ["chrome-extension://iomnddeakpgnkboildmogmldncidocfj/"]`、`path` 指向已安装的二进制）：
+The script installs the executable to `~/Library/Application Support/Keyseal/bin/keyseal-native-host` (`chmod +x`), computes the fixed extension ID from the `key` in `browser-extension/manifest.json` (same algorithm as the Windows script), and writes Chrome's native messaging manifest (`name: "com.keyseal.native"`, `type: "stdio"`, `allowed_origins: ["chrome-extension://iomnddeakpgnkboildmogmldncidocfj/"]`, `path` pointing to the installed binary):
 
 - `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json`
 
-可选参数：`--configuration debug` 使用 `target/debug/keyseal-native-host`（默认 `release`）；环境变量 `KEYSEAL_NATIVE_HOST_BIN=/path/to/keyseal-native-host` 可直接指定二进制。
+Optional arguments: `--configuration debug` uses `target/debug/keyseal-native-host` (default: `release`); the `KEYSEAL_NATIVE_HOST_BIN=/path/to/keyseal-native-host` environment variable overrides the binary.
 
-> macOS 注意事项：
-> - **macOS 当前仅适配 Google Chrome；Microsoft Edge、Brave（以及 Chromium）在 macOS 上尚未适配，安装脚本不会为它们写入 manifest。** Windows 的浏览器适配保持 Chrome / Edge / Chromium 不变。
-> - 请在系统「终端」中运行安装脚本，并确认已安装 Google Chrome。Chrome 的 `Application Support` 目录可能受 macOS「应用数据保护」限制；若无法创建或写入，脚本会报错退出，请在系统「终端」中重试或检查目录权限。
-> - 安装脚本只写入 native host 二进制与 Chrome manifest，不会修改 `~/Library/Application Support/Keyseal/vault.keyseal`。
-> - 扩展加载方式：打开 `chrome://extensions` → 开启「开发者模式」→「加载已解压的扩展程序」→ 选择仓库的 `browser-extension` 目录。确认扩展 ID 为 `iomnddeakpgnkboildmogmldncidocfj`。
-> - Chrome 137+ 正式版已忽略命令行 `--load-extension`；验收请用扩展管理页手动「加载已解压的扩展程序」（自动化端到端测试使用 Chrome for Testing 159 + `--load-extension` 完成）。
+> macOS notes:
+> - **macOS currently supports Google Chrome only. Microsoft Edge, Brave (and Chromium) are not adapted on macOS yet; the installer does not write manifests for them.** Windows keeps its existing Chrome / Edge / Chromium support.
+> - Run the installer in the system Terminal and make sure Google Chrome is installed. Chrome's `Application Support` directory may be protected by macOS app-data protections; if it cannot be created or written, the script exits with an error — retry in Terminal or check directory permissions.
+> - The installer only writes the native host binary and the Chrome manifest; it never touches `~/Library/Application Support/Keyseal/vault.keyseal`.
+> - Load the extension via `chrome://extensions` → enable Developer mode → "Load unpacked" → select the repository's `browser-extension` directory. Confirm the extension ID is `iomnddeakpgnkboildmogmldncidocfj`.
+> - Branded Chrome 137+ ignores the `--load-extension` command-line switch; for acceptance, use "Load unpacked" on the extensions page (automated end-to-end testing used Chrome for Testing 159 + `--load-extension`).
 
-卸载 macOS 桥接：`./packaging/macos/uninstall-native-host.sh`。脚本移除 Chrome 的 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json` 与 `~/Library/Application Support/Keyseal/bin/keyseal-native-host`（`bin` 为空时一并删除；旧版脚本遗留的其他浏览器 manifest 若存在也会清理），不会删除保险库或浏览器扩展；随后在扩展管理页手动移除扩展。
+Uninstall the macOS bridge: `./packaging/macos/uninstall-native-host.sh`. It removes Chrome's `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json` and `~/Library/Application Support/Keyseal/bin/keyseal-native-host` (and the `bin` directory if empty; any manifests left by earlier macOS script versions are cleaned up too) without deleting the vault or the extension; then remove the extension from the extensions page.
 
-**当前限制**
-- 仅处理顶层页面；暂不处理 iframe 内登录表单或跨域 iframe 中的 WebAuthn 请求。
-- 暂不支持 Firefox（依赖 Chrome/Edge Manifest V3 `nativeMessaging` 与 `world: "MAIN"` 内容脚本）。
-- **macOS 当前仅适配 Google Chrome**：macOS 上的 Edge、Brave、Chromium 尚未适配，不提供其 native host 安装；Windows 保持 Chrome / Edge / Chromium 支持。
-- Passkey 仅支持 ES256（alg `-7`）；网页的 `pubKeyCredParams` 不含 `-7` 时返回 `NotSupportedError`。
-- `mediation: "conditional"` 的被动 Passkey 自动填充暂不接管，直接交回浏览器；仅处理显式 `create/get` 调用。
-- 不支持 WebAuthn 扩展（PRF、largeBlob 等）；`userVerification` 在用户解锁/点击确认后按已验证处理。
-- 保险库未解锁时右下角不会出现 TOTP 浮标；需要先通过工具栏弹窗或 Passkey 弹窗解锁。
-- 重新加载扩展、关闭浏览器或扩展 service worker 重启后，本地桥接进程会话结束，需要重新输入主密码。
+**Current limitations**
+- Top-level pages only; login forms inside iframes and cross-origin iframe WebAuthn requests are not handled yet.
+- Firefox is not supported (depends on Chrome/Edge Manifest V3 `nativeMessaging` and `world: "MAIN"` content scripts).
+- **macOS currently supports Google Chrome only**: Edge, Brave and Chromium are not adapted on macOS and get no native host installation; Windows keeps Chrome / Edge / Chromium support.
+- Passkeys support ES256 (alg `-7`) only; if a page's `pubKeyCredParams` does not include `-7`, `NotSupportedError` is returned.
+- Passive passkey autofill with `mediation: "conditional"` is not taken over yet and is returned to the browser; only explicit `create/get` calls are handled.
+- WebAuthn extensions (PRF, largeBlob, etc.) are not supported; `userVerification` is treated as verified after the user unlocks/confirms.
+- The TOTP chip does not appear while the vault is locked; unlock via the toolbar popup or the passkey dialog first.
+- Reloading the extension, closing the browser, or a service worker restart ends the native host session; the master password must be entered again.
 
-#### 2. Windows Credential Provider（Credential UI，需管理员注册）
-- 实现：`crates/keyseal-win-provider`（COM in-proc DLL，`keyseal_win_provider.dll`）。
-- 仅支持 `CPUS_CREDUI`（应用调用 `CredUIPromptForWindowsCredentials` 时出现的凭据窗口）；**不注册 Windows 登录/锁屏磁贴**，避免影响系统登录。
-- 磁贴字段：筛选、主密码、命令链接「解锁并读取保险库」、登录项下拉框、用户名、密码、状态。
-- 选中条目后使用 Windows `CredPackAuthenticationBufferW` 序列化凭据，由 Credential UI 交给调用方。
-- 注册（管理员 PowerShell）：
+#### 2. Windows Credential Provider (Credential UI, requires administrator registration)
+- Implementation: `crates/keyseal-win-provider` (COM in-proc DLL, `keyseal_win_provider.dll`).
+- Only supports `CPUS_CREDUI` (the credential window shown when an app calls `CredUIPromptForWindowsCredentials`); **does not register a Windows sign-in/lock-screen tile**, to avoid affecting system sign-in.
+- Tile fields: filter, master password, command link "Unlock and read vault", login dropdown, username, password, status.
+- After selecting an entry, credentials are serialized with Windows `CredPackAuthenticationBufferW` and handed to the caller by Credential UI.
+- Registration (administrator PowerShell):
 
 ```powershell
 cargo build --release -p keyseal-win-provider
 powershell -ExecutionPolicy Bypass -File packaging\windows\install-credential-provider.ps1
 ```
 
-验证（普通 PowerShell 即可）：
+Verification (normal PowerShell is enough):
 
 ```powershell
 cargo run --release -p keyseal-cred-demo
 ```
 
-在凭据窗口中选择 Keyseal 磁贴 → 输入主密码 → 点击「解锁并读取保险库」→ 选择登录项 → 点击「使用凭据」；测试程序会打印返回的用户名和密码。
-- **验证说明**：本机当前会话不是管理员，无法注册 HKLM Provider、因此未能实际打开系统 CredUI 窗口做视觉验收；已通过真实 DLL 加载测试验证 `DllGetClassObject`、字段、解锁、错误密码、下拉选择、`GetSerialization` 以及 `CredUnPackAuthenticationBufferW` 解包得到正确用户名/密码。管理员注册脚本已提供；若系统 CredUI 不显示磁贴，请先在管理员 PowerShell 运行安装脚本并重启目标应用。
-- 卸载：`packaging\windows\uninstall-credential-provider.ps1`（管理员）。
-- 该 Provider 不处理 Windows 登录/锁屏/改密场景，也不用于浏览器网页表单。
+In the credential window, choose the Keyseal tile → enter the master password → click "Unlock and read vault" → choose a login entry → click "Use credentials"; the test program prints the returned username and password.
+- **Verification note**: the session used for development was not an administrator, so the HKLM provider could not be registered and the system CredUI window could not be visually verified. Real DLL-load tests verified `DllGetClassObject`, fields, unlock, wrong password, dropdown selection, `GetSerialization`, and `CredUnPackAuthenticationBufferW` unpacking to the correct username/password. The administrator registration script is provided; if the tile does not show in system CredUI, run the installer from an administrator PowerShell and restart the target app.
+- Uninstall: `packaging\windows\uninstall-credential-provider.ps1` (administrator).
+- This provider does not handle Windows sign-in/lock-screen/password-change flows and is not used for browser web forms.
 
-### 保险库与安全
-- 主密码通过 **Argon2id**（19 MiB、2 轮、1 并行度、16 字节随机盐）派生 256 位密钥；数据使用 **XChaCha20-Poly1305** 加密（24 字节随机 nonce）。
-- 原子写入（临时文件 + `sync_all` + 替换），Unix 上权限 `0600`；错误主密码或密文篡改统一失败。
-- 派生密钥使用 `Zeroizing`；锁定/退出清零；剪贴板自动清除（仅当内容仍是本次复制值）；闲置自动锁定。
-- 不包含任何网络请求或云同步；浏览器扩展只与 `com.keyseal.native` 本机进程通信。
-- 修改了应用名与标识：数据目录、环境变量、保险库扩展名统一为 Keyseal（旧 `Passwords` 数据不自动迁移）。
+### Vault and security
+- The master password derives a 256-bit key via **Argon2id** (19 MiB, 2 iterations, 1 lane, 16-byte random salt); data is encrypted with **XChaCha20-Poly1305** (24-byte random nonce).
+- Atomic writes (temp file + `sync_all` + replace), `0600` permissions on Unix; wrong master password and tampered ciphertext fail uniformly.
+- Derived keys use `Zeroizing`; wiped on lock/exit; clipboard auto-clear (only if the clipboard still holds the copied value); idle auto-lock.
+- No network requests or cloud sync; the browser extension only talks to the local `com.keyseal.native` process.
+- App name and identifiers were renamed: data directory, environment variables and vault extensions are all Keyseal (old `Passwords` data is not migrated automatically).
 
-### 剪贴板二维码的典型用法
-1. 截图包含二维码的区域；
-2. 打开「添加验证码」→「从剪贴板识别」；
-3. 核对签发方、账号、位数和周期后保存，恢复码可直接粘贴。
+### Typical clipboard QR workflow
+1. Take a screenshot containing the QR code.
+2. Open "添加验证码" (Add code) → "从剪贴板识别" (Read from clipboard).
+3. Verify issuer, account, digits and period, then save; recovery codes can be pasted directly.
 
-## 快速开始
+## Quick start
 
-环境要求：Rust **1.95+**（eframe 0.38 MSRV）与 Cargo。
+Requirements: Rust **1.95+** (eframe 0.38 MSRV) and Cargo.
 
 ```bash
 cd keyseal
 
-# 开发运行
+# Development run
 cargo run -p keyseal-desktop
 
-# 推荐：release 构建
+# Recommended: release build
 cargo run --release -p keyseal-desktop
 ```
 
-当前 Windows 上可直接运行已有的 release 二进制：
+On Windows, an existing release binary can be run directly:
 
 ```powershell
 .\target\release\keyseal.exe
 ```
 
-macOS（arm64 已验证）：
+macOS (verified on arm64):
 
 ```bash
 cargo build --release -p keyseal-desktop
 ./target/release/keyseal
-# 或：cargo run --release -p keyseal-desktop
+# or: cargo run --release -p keyseal-desktop
 ```
 
-首次启动会引导创建主密码，保险库默认保存在 `~/Library/Application Support/Keyseal/vault.keyseal`（权限 `0600`）。浏览器自动填充另需运行上文 `packaging/macos/install-native-host.sh` 并加载扩展。
+First launch guides you through creating a master password. The vault is stored by default at `~/Library/Application Support/Keyseal/vault.keyseal` (mode `0600`). Browser autofill additionally requires running `packaging/macos/install-native-host.sh` above and loading the extension.
 
-Linux 额外需要桌面开发库（以 Debian/Ubuntu 为例）：
+Linux requires additional desktop development libraries (Debian/Ubuntu example):
 
 ```bash
 sudo apt-get install -y build-essential pkg-config libxkbcommon-dev libwayland-dev \
@@ -203,124 +205,125 @@ sudo apt-get install -y build-essential pkg-config libxkbcommon-dev libwayland-d
   libudev-dev
 ```
 
-macOS 需要 Xcode Command Line Tools（本次在 macOS arm64 + Xcode 环境用 rustup 安装的 Rust 1.100.1 验证）；Windows 需要 MSVC Build Tools。
+macOS requires Xcode Command Line Tools (verified on macOS arm64 + Xcode with Rust 1.100.1 installed via rustup); Windows requires MSVC Build Tools.
 
-### 保险库位置
+### Vault location
 
-| 平台 | 默认路径 |
+| Platform | Default path |
 | --- | --- |
 | Windows | `%APPDATA%\Keyseal\vault.keyseal` |
 | macOS | `~/Library/Application Support/Keyseal/vault.keyseal` |
-| Linux | `$XDG_DATA_HOME/keyseal/vault.keyseal`，否则 `~/.local/share/keyseal/vault.keyseal` |
+| Linux | `$XDG_DATA_HOME/keyseal/vault.keyseal`, otherwise `~/.local/share/keyseal/vault.keyseal` |
 
-- 环境变量 `KEYSEAL_DATA_DIR` 覆盖数据目录（便携模式 / 验收隔离）。
-- 也可在解锁界面点击「打开其他保险库…」或创建时「更改保存位置…」。
-- 界面偏好保存在同目录 `config.json`（仅主题与上次保险库路径，不含秘密）。
-- 主密码无法找回；请通过「设置 → 导出加密备份」保留备份。
+- The `KEYSEAL_DATA_DIR` environment variable overrides the data directory (portable mode / isolated testing).
+- You can also click "Open another vault…" on the lock screen or "Change save location…" when creating a vault.
+- UI preferences are stored in `config.json` in the same directory (theme and last vault path only, no secrets).
+- The master password cannot be recovered; keep backups via "Settings → Export encrypted backup".
 
-## 验收路径
+## Acceptance path
 
-1. **桌面端**：首次启动创建主密码（至少 8 字符）；新建密码条目，设置网站（如 `https://github.com`）、用户名、密码；验证生成器、复制、30 秒剪贴板清除、TOTP 二维码、Passkey 导出/导入、设置主题、改主密码、重启持久化。
-2. **浏览器自动填充（密码 / TOTP / Passkey）**：按上文安装 native host，在 Chrome（Windows 也可用 Edge；macOS 仅 Chrome）加载 `browser-extension` 并刷新目标页面：
-   - 密码：点击扩展图标 → 输入主密码 → 点击条目「填充」，确认用户名、密码写入登录表单；验证错误主密码提示、按域名匹配、全库搜索、手动锁定、重新解锁。
-   - TOTP：条目需配置验证码与网站地址。确认弹窗实时显示验证码与倒计时，点「验证码」只填 OTP；点「填充」时密码与页面 OTP 一起填；在 OTP 输入框聚焦后确认右下角浮标出现，点击可填单个或 6 格分格验证码。
-   - Passkey：在测试页/真实站点点击注册和登录；锁定态先输入主密码；注册后确认保险库新增「通行密钥」条目；登录时选择该 Passkey 并确认站点验证通过（可用浏览器或服务端验证签名）。测试中已用真实 WebAuthn 页面验证：`instanceof PublicKeyCredential`、attestation `fmt: "none"`、rpIdHash、SPKI 公钥、ES256 断言签名验签、userHandle、签名计数递增与弹窗选择。
-3. **Windows Credential Provider（需管理员环境）**：运行安装脚本后用 `keyseal-cred-demo` 验证 Credential UI；非管理员环境可运行 `cargo test -p keyseal-win-provider` 验证 DLL COM 接口与序列化。
+1. **Desktop**: on first launch create a master password (at least 8 characters); add a password entry with a website (e.g. `https://github.com`), username and password; verify the generator, copy, 30-second clipboard clear, TOTP QR code, passkey export/import, theme switching, master password change, and persistence across restarts.
+2. **Browser autofill (password / TOTP / passkey)**: install the native host as above, load `browser-extension` in Chrome (Windows may also use Edge; macOS uses Chrome only) and refresh the target page:
+   - Password: click the extension icon → enter the master password → click "Fill" on an entry; verify username and password are written into the login form; also verify wrong-password messaging, domain matching, whole-vault search, manual lock, and re-unlock.
+   - TOTP: the entry needs a TOTP secret and website URL. Verify the popup shows live codes and countdowns, "Code" fills only the OTP, "Fill" fills password + page OTP, and focusing the OTP field shows the bottom-right chip which fills single or 6-box split inputs.
+   - Passkey: click register and login on a test page or real site; the locked state asks for the master password first; after registration verify the vault gains a passkey entry; on login pick the passkey and confirm the site verifies it (signature can be verified in browser or server-side). Testing used a real WebAuthn page to verify: `instanceof PublicKeyCredential`, `fmt: "none"` attestation, rpIdHash, SPKI public key, ES256 assertion signature verification, userHandle, signature counter increment, and dialog selection.
+3. **Windows Credential Provider (administrator environment required)**: run the installer and verify Credential UI with `keyseal-cred-demo`; without administrator rights you can verify the DLL COM interfaces and serialization with `cargo test -p keyseal-win-provider`.
 
-**macOS 验收步骤（本次交付已在 macOS arm64 实测通过）**
+**macOS acceptance steps (verified on macOS arm64 for this delivery)**
 
-1. 桌面端：`cargo build --release -p keyseal-desktop && ./target/release/keyseal`（或 `cargo run --release -p keyseal-desktop`）。
-   - 首次启动输入至少 8 位主密码创建保险库，确认 `~/Library/Application Support/Keyseal/vault.keyseal` 生成（权限 `0600`）；
-   - 本机无外网登录站时，可先启动仓库自带的本地验收页：`python3 -m http.server 8123 --bind 127.0.0.1 --directory packaging/macos`，浏览器访问 `http://localhost:8123/acceptance-test.html`；
-   - 新建密码条目（网站填 `http://localhost:8123`，或真实站点地址）、添加 TOTP（`otpauth://` 链接或二维码图片）与恢复码、新建 Passkey（网站标识填 `localhost`，或真实站点域名）、测试密码生成器与主题切换；
-   - 点击「复制密码」确认剪贴板写入，等待设置中的 30 秒后确认剪贴板被清空；
-   - 退出并重启应用，输入错误主密码应提示失败，正确主密码解锁后确认条目、TOTP 实时验证码与恢复码仍在；Passkey 在浏览器完成登录断言后签名计数器递增。
-2. 浏览器桥接：
+1. Desktop: `cargo build --release -p keyseal-desktop && ./target/release/keyseal` (or `cargo run --release -p keyseal-desktop`).
+   - On first launch enter a master password of at least 8 characters to create the vault; confirm `~/Library/Application Support/Keyseal/vault.keyseal` is created (mode `0600`).
+   - If no external login site is reachable, start the bundled local acceptance page: `python3 -m http.server 8123 --bind 127.0.0.1 --directory packaging/macos`, then open `http://localhost:8123/acceptance-test.html`.
+   - Add a password entry (website `http://localhost:8123` or a real site), add TOTP (`otpauth://` link or QR image) and recovery codes, create a passkey (relying party ID `localhost` or a real domain), and try the password generator and theme switching.
+   - Click "Copy password", confirm the clipboard is written, and after the configured 30 seconds confirm the clipboard is cleared.
+   - Quit and restart the app: a wrong master password should fail; after unlocking with the correct master password confirm entries, live TOTP codes and recovery codes are still present; after a browser login assertion, the passkey signature counter should increment.
+2. Browser bridge:
    ```bash
    cargo build --release -p keyseal-native-host
    ./packaging/macos/install-native-host.sh
    ```
-   在 Chrome 打开 `chrome://extensions` 加载 `browser-extension`，确认扩展 ID 为 `iomnddeakpgnkboildmogmldncidocfj`。
-3. 浏览器自动填充：打开匹配网站（本地验收页 `http://localhost:8123/acceptance-test.html` 或真实站点），点击工具栏 Keyseal 图标：
-   - 锁定态输入主密码解锁（错误主密码应有提示）；
-   - 弹窗按当前域名显示条目与实时 TOTP 验证码；点「填充」确认用户名、密码与页面验证码输入框同时写入；点「验证码」应只填验证码；
-   - 聚焦网页 OTP 输入框，确认右下角出现「填充验证码」浮标，点击可填入当前验证码；
-   - 在支持 WebAuthn 的页面点击注册/登录：确认弹出 Passkey 授权窗口（closed shadow root），注册后保险库新增通行密钥，登录取到 `PublicKeyCredential` 且站点可验证签名；伪造 `rp.id`（如 `evil.example`）应返回 `SecurityError` 且不弹窗。
-4. 卸载：`./packaging/macos/uninstall-native-host.sh`，确认 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json` 与已安装二进制被移除、保险库仍存在。
+   Open `chrome://extensions` in Chrome and load `browser-extension`; confirm the extension ID is `iomnddeakpgnkboildmogmldncidocfj`.
+3. Browser autofill: open a matching site (local acceptance page `http://localhost:8123/acceptance-test.html` or a real site) and click the Keyseal toolbar icon:
+   - In the locked state, enter the master password to unlock (wrong password must show an error).
+   - The popup shows entries for the current domain with live TOTP codes; "Fill" must write username, password and the page OTP field together; "Code" must fill only the OTP.
+   - Focus the page OTP field; the bottom-right "Fill verification code" chip must appear and fill the current code on click.
+   - On a WebAuthn-capable page click register/login: the passkey dialog (closed shadow root) must appear; registration adds a passkey to the vault; login returns a `PublicKeyCredential` whose signature the site can verify. A forged `rp.id` (e.g. `evil.example`) must return `SecurityError` without showing a dialog.
+4. Uninstall: `./packaging/macos/uninstall-native-host.sh`; confirm `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json` and the installed binary are removed while the vault remains.
 
-自动化检查：
+Automated checks:
 
 ```bash
-cargo test -p keyseal-core          # 26 个测试：Argon2/保险库往返/篡改检测/改密/RFC 6238/二维码/Passkey（含注册证明与 SPKI）/生成器
-cargo test -p keyseal-native-host   # 7 个测试：URL 匹配 + 原生消息协议（解锁/搜索/读取/TOTP/Passkey 注册断言/锁定/热刷新）
-cargo test -p keyseal-win-provider  # 3 个单元测试 + 1 个真实 DLL COM 集成测试（仅 Windows）
-cargo check --workspace             # macOS arm64 / Windows 均应通过；Windows Credential Provider crate 在非 Windows 上为空库
+cargo test -p keyseal-core          # 26 tests: Argon2/vault roundtrip/tamper detection/password change/RFC 6238/QR/passkeys (incl. attestation and SPKI)/generator
+cargo test -p keyseal-native-host   # 7 tests: URL matching + native messaging protocol (unlock/search/get/TOTP/passkey register+assert/lock/hot reload)
+cargo test -p keyseal-win-provider  # 3 unit tests + 1 real DLL COM integration test (Windows only)
+cargo check --workspace             # passes on macOS arm64 and Windows; the Windows Credential Provider crate is an empty lib on non-Windows
 cargo build -p keyseal-desktop -p keyseal-native-host
 ```
 
-## 安全模型与限制
+## Security model and limitations
 
-**能防护的**
-- 设备上的保险库文件被复制或离线窃取时，没有主密码无法读出数据；密文或 KDF 参数被篡改会解密失败。
-- 剪贴板中的密码/验证码/恢复码会在设定时间后清除（仅当未被其它内容替换）。
-- 闲置自动锁定，锁定时清零派生密钥。
-- 浏览器桥接进程随浏览器退出而销毁会话；弹出面板不显示密码，只在用户点击填充时按条目 ID 获取单个凭据；日志不记录主密码/密码。
-- Passkey 弹窗位于 closed shadow root，页面脚本无法读取主密码输入；`rpId` 同时由内容脚本与后台按当前页面域名校验；内容脚本只能调用白名单方法；TOTP 验证码仅在用户点击后返回当前页面。
-- Credential Provider 仅在 Credential UI 中提供磁贴，不触碰 Windows 登录/锁屏流程。
+**What it protects against**
+- Vault files copied or stolen offline cannot be read without the master password; tampered ciphertext or KDF parameters fail decryption.
+- Passwords/codes/recovery codes on the clipboard are cleared after the configured time (only if not replaced by other content).
+- Idle auto-lock wipes derived keys on lock.
+- The browser bridge process ends its session when the browser exits; the popup never displays passwords and fetches a single credential by entry ID only when the user clicks Fill; logs never record the master password or passwords.
+- The passkey dialog lives in a closed shadow root so page scripts cannot read the master password field; `rpId` is validated by both the content script and the background worker against the current page domain; content scripts can call whitelisted methods only; TOTP codes are returned to the page only after an explicit user click.
+- The Credential Provider only exposes a tile in Credential UI and never touches the Windows sign-in/lock-screen flow.
 
-**本版本不包含**
-- Windows 登录/锁屏的原生 Credential Provider 磁贴、Windows Hello/HPKE 解锁、系统 Passkey Provider（Windows WebAuthn plugin API、macOS AuthenticationServices、Android Credential Manager）。
-- macOS 系统级 Credential Provider（macOS 不提供类似 Windows CredUI 的第三方提供程序接口）；macOS 上的浏览器自动填充仅通过 Chrome 扩展 + 本机桥接实现，Edge、Brave（以及 Chromium）在 macOS 上尚未适配。
-- 移动端 App、端到端同步/云备份、CSV / 1Password / Bitwarden 批量导入。
-- 摄像头实时扫码（桌面端通过二维码图片或剪贴板截图识别）。
-- 浏览器 iframe 内表单填充、跨域 iframe 的 WebAuthn 接管、Firefox 扩展、`mediation: "conditional"` 的被动 Passkey 填充。
-- 针对本机恶意软件、键盘记录器、内存转储或已解锁会话攻击的防护。
+**Not included in this version**
+- Native Windows sign-in/lock-screen Credential Provider tiles, Windows Hello/HPKE unlock, system Passkey Providers (Windows WebAuthn plugin API, macOS AuthenticationServices, Android Credential Manager).
+- A macOS system-level Credential Provider (macOS has no third-party provider interface comparable to Windows CredUI); macOS browser autofill uses the Chrome extension + native host only, and Edge, Brave (and Chromium) are not adapted on macOS yet.
+- Mobile apps, end-to-end sync/cloud backup, CSV / 1Password / Bitwarden bulk import.
+- Live camera QR scanning (desktop decodes QR images or clipboard screenshots).
+- Login form filling inside iframes, WebAuthn takeover in cross-origin iframes, a Firefox extension, passive passkey autofill with `mediation: "conditional"`.
+- Protection against local malware, keyloggers, memory dumps, or attacks on an already-unlocked session.
 
-**实现细节**
-- 内存清零是“尽力而为”：Rust 字符串与 egui 控件缓冲可能产生临时副本，只有派生密钥、主密码和密码字段使用 `Zeroizing` 做确定性清零。
-- 保险库信封以 JSON 明文保存 KDF 参数/盐/nonce；敏感数据全部在密文内。
-- 浏览器扩展主机权限为 `http://*/*` 和 `https://*/*`；`page.js`（MAIN 世界）、`bridge.js` 与 `content.js`（ISOLATED 世界）只在 http/https 顶层页面运行。若你修改扩展源码/重新打包，请重新运行安装脚本或确保 native host manifest 的 `allowed_origins` 与新扩展 ID 一致。
-- Windows Provider 的 COM 类为 `{7C4AE8F2-5C1B-4D9A-A2F6-3D8E1B5C6A70}`；修改 CLSID 需同步 `packaging/windows/*credential-provider.ps1`。
-- macOS native host 安装位置为 `~/Library/Application Support/Keyseal/bin/keyseal-native-host`；扩展 ID 由 `browser-extension/manifest.json` 的 `key` 计算（`packaging/macos/install-native-host.sh` 会自动计算并校验），修改扩展 `key` 时需重新运行安装脚本。
+**Implementation notes**
+- Memory zeroing is best-effort: Rust strings and egui widget buffers may create temporary copies; only derived keys, master passwords and password fields use `Zeroizing` for deterministic wiping.
+- The vault envelope stores KDF parameters/salt/nonce as plaintext JSON; all sensitive data is inside the ciphertext.
+- Extension host permissions are `http://*/*` and `https://*/*`; `page.js` (MAIN world), `bridge.js` and `content.js` (ISOLATED world) run only on top-level http/https pages. If you modify/repack the extension, re-run the installer or ensure the native host manifest's `allowed_origins` matches the new extension ID.
+- The Windows Provider COM class is `{7C4AE8F2-5C1B-4D9A-A2F6-3D8E1B5C6A70}`; changing the CLSID requires updating `packaging/windows/*credential-provider.ps1`.
+- The macOS native host is installed at `~/Library/Application Support/Keyseal/bin/keyseal-native-host`; the extension ID is computed from the `key` in `browser-extension/manifest.json` (`packaging/macos/install-native-host.sh` computes and checks it). Re-run the installer after changing the extension `key`.
 
-## 项目结构
+## Project layout
 
 ```
 keyseal/
 ├── Cargo.toml                            # Cargo workspace
 ├── assets/
-│   ├── demo/totp-demo.png                # 公开测试二维码（勿用于真实账号）
+│   ├── demo/totp-demo.png                # Public test QR code (do not use for real accounts)
 │   └── fonts/NotoSansSC-Regular.otf + OFL.txt
 ├── crates/
-│   ├── keyseal-core/                     # 与 UI 无关的核心库（可被移动端复用）
-│   │   ├── src/crypto.rs                 # Argon2id + XChaCha20-Poly1305 信封
-│   │   ├── src/vault.rs                  # VaultSession 创建/解锁/保存/改密/备份
-│   │   ├── src/model.rs                  # Vault / Item / LoginData 等
-│   │   ├── src/totp.rs                   # RFC 6238、otpauth URI、恢复码
-│   │   ├── src/qr.rs                     # 二维码生成与解码
-│   │   ├── src/passkey.rs                # ES256 Passkey、COSE/SPKI、注册证明、断言签名、导入导出
-│   │   ├── src/generator.rs              # 强密码生成器
-│   │   └── src/storage.rs                # 跨平台数据目录（Keyseal）
-│   ├── keyseal-desktop/                  # egui / eframe 桌面客户端
-│   ├── keyseal-native-host/              # Chrome/Edge 原生消息桥接（find/get/totp/passkey_*）
-│   ├── keyseal-win-provider/             # Windows Credential Provider COM DLL（CredUI）
-│   └── keyseal-cred-demo/                # Credential UI 验收小程序
-├── browser-extension/                    # Manifest V3 扩展（Chrome / Edge）
-│   ├── page.js                           # 页面主世界：拦截 WebAuthn create/get
-│   ├── bridge.js                         # 隔离世界：Keyseal 弹窗、解锁/选择/确认、原生桥接调用
-│   ├── content.js                        # 隔离世界：密码/OTP 填充与 TOTP 浮标
-│   ├── background.js                     # Service worker：原生消息端口与方法白名单
-│   └── popup.*                           # 扩展弹窗：解锁、搜索、实时 TOTP、填充/验证码按钮
-├── packaging/windows/                    # native host 与 Credential Provider 安装/卸载脚本
-├── packaging/macos/                      # macOS Google Chrome native host 安装/卸载脚本与本地验收测试页
+│   ├── keyseal-core/                     # UI-agnostic core library (reusable by mobile clients)
+│   │   ├── src/crypto.rs                 # Argon2id + XChaCha20-Poly1305 envelope
+│   │   ├── src/vault.rs                  # VaultSession create/unlock/save/change password/backup
+│   │   ├── src/model.rs                  # Vault / Item / LoginData etc.
+│   │   ├── src/totp.rs                   # RFC 6238, otpauth URI, recovery codes
+│   │   ├── src/qr.rs                     # QR generation and decoding
+│   │   ├── src/passkey.rs                # ES256 passkeys, COSE/SPKI, attestation, assertion signing, import/export
+│   │   ├── src/generator.rs              # Strong password generator
+│   │   └── src/storage.rs                # Cross-platform data directory (Keyseal)
+│   ├── keyseal-desktop/                  # egui / eframe desktop client
+│   ├── keyseal-native-host/              # Chrome/Edge native messaging host (find/get/totp/passkey_*)
+│   ├── keyseal-win-provider/             # Windows Credential Provider COM DLL (CredUI)
+│   └── keyseal-cred-demo/                # Credential UI acceptance helper
+├── browser-extension/                    # Manifest V3 extension (Chrome / Edge; macOS: Chrome only)
+│   ├── page.js                           # Page main world: intercept WebAuthn create/get
+│   ├── bridge.js                         # Isolated world: Keyseal dialog, unlock/select/confirm, native host calls
+│   ├── content.js                        # Isolated world: password/OTP fill and TOTP chip
+│   ├── background.js                     # Service worker: native messaging port and method whitelist
+│   └── popup.*                           # Extension popup: unlock, search, live TOTP, fill/code buttons
+├── packaging/windows/                    # native host and Credential Provider install/uninstall scripts
+├── packaging/macos/                      # macOS Google Chrome native host install/uninstall scripts and local acceptance page
 ├── docs/screenshots/
-└── README.md
+├── README.md                             # English README (entry point)
+└── README.zh-CN.md                       # Chinese README
 ```
 
-## 第三方组件
+## Third-party components
 
-- [eframe / egui](https://github.com/emilk/egui)（MIT / Apache-2.0）
-- 浏览器扩展无第三方运行时依赖，仅使用 Chrome Manifest V3 API（`nativeMessaging`、`scripting`、`tabs`）。
-- Argon2、XChaCha20-Poly1305、p256、rqrr、qrcode、url 等 Rust 生态实现
-- `windows` crate（Windows API / COM 绑定）
-- 内置字体 **Noto Sans SC**，SIL Open Font License 1.1，许可证见 `assets/fonts/OFL.txt`
+- [eframe / egui](https://github.com/emilk/egui) (MIT / Apache-2.0)
+- The browser extension has no third-party runtime dependencies; it only uses Chrome Manifest V3 APIs (`nativeMessaging`, `scripting`, `tabs`).
+- Argon2, XChaCha20-Poly1305, p256, rqrr, qrcode, url and other Rust ecosystem crates
+- The `windows` crate (Windows API / COM bindings)
+- Bundled font **Noto Sans SC**, SIL Open Font License 1.1; see `assets/fonts/OFL.txt`
