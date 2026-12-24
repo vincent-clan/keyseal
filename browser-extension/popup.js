@@ -82,7 +82,7 @@ function nativeErrorText(error) {
   if (error.code === "native_unavailable") {
     return (
       (error.message || "本地桥接不可用") +
-      "\n请先在项目目录运行 packaging\\windows\\install-native-host.ps1，然后重新加载扩展。"
+      "\n请先安装 Keyseal 本地桥接（Windows 运行 packaging\\windows\\install-native-host.ps1；macOS 运行 packaging/macos/install-native-host.sh），然后重新加载扩展。"
     );
   }
   if (error.code === "vault_not_found") {

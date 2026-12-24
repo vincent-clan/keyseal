@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyseal macOS 验收测试页</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; background: #f4f5f7; margin: 0; padding: 40px 16px; color: #1d1d1f; }
+  .card { max-width: 480px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 28px; box-shadow: 0 4px 24px rgba(0,0,0,.08); }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .hint { font-size: 13px; color: #6e6e73; margin: 0 0 18px; line-height: 1.6; }
+  label { display: block; font-size: 13px; color: #555; margin: 14px 0 6px; }
+  input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #cfd4dc; border-radius: 8px; font-size: 15px; }
+  button { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #0071e3; color: #fff; font-size: 15px; cursor: pointer; }
+  button.secondary { background: #e8ebf0; color: #1d1d1f; }
+  pre { background: #f0f2f5; padding: 12px; border-radius: 8px; font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Keyseal macOS 验收测试页</h1>
+  <p class="hint">
+    仅本地使用。启动方式：在仓库根目录运行
+    <code>python3 -m http.server 8123 --bind 127.0.0.1 --directory packaging/macos</code>，
+    然后访问 <code>http://localhost:8123/acceptance-test.html</code>。
+    Keyseal 条目中的「网站」填 <code>http://localhost:8123</code>，Passkey 的「网站标识」填 <code>localhost</code>。
+  </p>
+  <form id="loginForm" onsubmit="event.preventDefault(); document.getElementById('loginResult').textContent='login-result: submitted';">
+    <label for="username">用户名</label>
+    <input id="username" name="username" autocomplete="username" placeholder="用户名">
+    <label for="password">密码</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" placeholder="密码">
+    <label for="otp">验证码</label>
+    <input id="otp" name="otp" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位验证码">
+    <button type="submit">登录</button>
+  </form>
+  <pre id="loginResult">login-result: none</pre>
+  <button id="registerBtn" class="secondary" type="button">注册通行密钥（Passkey）</button>
+  <button id="loginBtn" class="secondary" type="button">使用通行密钥登录</button>
+  <pre id="pkOut">passkey: none</pre>
+</div>
+<script>
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function rand(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
+
+document.getElementById('registerBtn').onclick = async () => {
+  const out = document.getElementById('pkOut');
+  try {
+    const cred = await navigator.credentials.create({ publicKey: {
+      challenge: rand(32),
+      rp: { id: 'localhost', name: 'Keyseal 验收测试页' },
+      user: { id: rand(16), name: 'alice@example.com', displayName: 'Alice' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+      authenticatorSelection: { userVerification: 'preferred' },
+      timeout: 30000,
+      attestation: 'none'
+    }});
+    out.textContent = 'passkey-register-ok: ' + JSON.stringify({
+      id: cred.id,
+      type: cred.type,
+      clientDataJSON: b64url(cred.response.clientDataJSON),
+      attestationObject: b64url(cred.response.attestationObject),
+      clientData: JSON.parse(new TextDecoder().decode(cred.response.clientDataJSON))
+    }, null, 2);
+  } catch (err) {
+    out.textContent = 'passkey-register-error: ' + err.name + ': ' + err.message;
+  }
+};
+
+document.getElementById('loginBtn').onclick = async () => {
+  const out = document.getElementById('pkOut');
+  try {
+    const cred = await navigator.credentials.get({ publicKey: {
+      challenge: rand(32),
+      rpId: 'localhost',
+      allowCredentials: [],
+      userVerification: 'preferred',
+      timeout: 30000
+    }});
+    out.textContent = 'passkey-login-ok: ' + JSON.stringify({
+      id: cred.id,
+      type: cred.type,
+      clientDataJSON: b64url(cred.response.clientDataJSON),
+      authenticatorData: b64url(cred.response.authenticatorData),
+      signature: b64url(cred.response.signature),
+      userHandle: cred.response.userHandle ? b64url(cred.response.userHandle) : null,
+      clientData: JSON.parse(new TextDecoder().decode(cred.response.clientDataJSON))
+    }, null, 2);
+  } catch (err) {
+    out.textContent = 'passkey-login-error: ' + err.name + ': ' + err.message;
+  }
+};
+</script>
+</body>
+</html>
