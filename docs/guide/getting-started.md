@@ -5,8 +5,8 @@ Keyseal（钥印）是一个用 **Rust + egui** 编写的本地密码管理器�
 - 本地加密保险库，不联网、不包含云同步；
 - 管理普通密码、TOTP 验证码与恢复码、Passkey 通行密钥、安全笔记；
 - 内置密码生成器；
-- 通过 **Manifest V3 浏览器扩展 + Rust Native Messaging 本机桥接**，在 Chrome / Edge 中自动填充密码、TOTP 验证码和 Passkey；
-- 桌面端面向 Windows、macOS、Linux；Browser 自动填充目前支持 Windows（Chrome / Edge / Chromium）与 macOS（Google Chrome）。
+- 通过 **Manifest V3 浏览器扩展 + Rust Native Messaging 本机桥接**，在 Chrome / Edge / Brave / Chromium 中自动填充密码、TOTP 验证码和 Passkey；
+- 桌面端面向 Windows、macOS、Linux；浏览器自动填充支持 Windows（Chrome / Edge / Chromium）与 macOS（Chrome / Edge / Brave / Chromium）。
 
 > 当前版本：`0.1.0`。仓库为私有仓库：<https://github.com/vincent-clan/keyseal>。
 
@@ -28,7 +28,7 @@ Keyseal（钥印）是一个用 **Rust + egui** 编写的本地密码管理器�
 | 平台 | 桌面端 | 浏览器自动填充 | 系统凭据提供程序 |
 | --- | --- | --- | --- |
 | Windows | 支持 | Chrome / Edge / Chromium | Credential Provider（仅 Credential UI） |
-| macOS | 支持（Apple Silicon 已验证） | **仅 Google Chrome**；Edge / Brave / Chromium 尚未适配 | 不提供 |
+| macOS | 支持（Apple Silicon 已验证） | Chrome / Edge / Brave / Chromium | 不提供 |
 | Linux | 支持构建与桌面端运行；浏览器自动填充未提供安装脚本 | 暂未提供 | 不提供 |
 
 浏览器自动填充依赖 Chrome / Edge 的 Manifest V3 `nativeMessaging` 与 `world: "MAIN"` 内容脚本；Firefox 暂不支持。
@@ -45,7 +45,7 @@ keyseal/
 │   └── keyseal-cred-demo/     # Windows Credential UI 验收小程序
 ├── browser-extension/         # Manifest V3 扩展：弹窗、内容脚本、WebAuthn 接管
 ├── packaging/windows/         # Windows native host 与 Credential Provider 安装/卸载脚本
-├── packaging/macos/           # macOS Google Chrome native host 安装/卸载脚本与验收页
+├── packaging/macos/           # macOS native host 安装/卸载脚本（Chrome / Edge / Chromium / Brave）与验收页
 └── docs/                      # 本文档站（VitePress）
 ```
 

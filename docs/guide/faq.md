@@ -7,15 +7,15 @@
 ## 支持哪些平台？
 
 - 桌面端：Windows、macOS、Linux；
-- 浏览器自动填充：Windows（Chrome / Edge / Chromium）、macOS（Google Chrome）；
+- 浏览器自动填充：Windows（Chrome / Edge / Chromium）、macOS（Chrome / Edge / Brave / Chromium）；
 - Windows Credential Provider：仅 Windows；
 - iOS / Android：尚未实现，但核心库已为移动端复用留出空间。
 
 详见 [平台与浏览器支持](/guide/platform-support)。
 
-## 为什么 macOS 只支持 Chrome？
+## macOS 怎么启用 Edge / Brave 的自动填充？
 
-当前 macOS 的 `packaging/macos/install-native-host.sh` 只写入 Google Chrome 的 Native Messaging manifest；Edge / Brave / Chromium 在 macOS 上的安装与权限尚未适配。Windows 脚本保持 Chrome / Edge / Chromium 支持。
+macOS 安装脚本支持 Google Chrome、Microsoft Edge、Chromium 与 Brave。由于 macOS 应用数据保护，请先启动一次目标浏览器（如 Edge / Brave 打开窗口后退出），再运行 `./packaging/macos/install-native-host.sh`，脚本会写入对应浏览器的 `NativeMessagingHosts/com.keyseal.native.json`。详见 [扩展与本机桥接安装](/guide/browser-extension)。
 
 ## 忘记主密码能找回吗？
 

@@ -1,15 +1,18 @@
 #!/bin/bash
-# Installs the Keyseal native messaging host for Google Chrome on macOS.
-#
-# macOS currently supports Google Chrome only. Microsoft Edge, Brave and
-# Chromium are not adapted yet and this script does not write manifests for
-# them (Windows keeps its Chrome/Edge/Chromium installer).
+# Installs the Keyseal native messaging host for Chromium-based browsers on
+# macOS: Google Chrome, Microsoft Edge, Chromium and Brave.
 #
 # No administrator rights are required: the host binary goes under
 # ~/Library/Application Support/Keyseal/bin and the native-host manifest is
-# written to Chrome's user-level NativeMessagingHosts directory.
+# written to each browser's user-level NativeMessagingHosts directory.
 # The vault (~/Library/Application Support/Keyseal/vault.keyseal) is never
 # touched by this script.
+#
+# macOS protects each browser's top-level Application Support directory.
+# If a browser has never been launched, its directory may not exist and
+# macOS may refuse to create it from a terminal. Launch the browser once,
+# quit it, then re-run this script; the browser creates NativeMessagingHosts
+# itself and the manifest can be written into it.
 set -euo pipefail
 
 CONFIGURATION="release"
@@ -27,8 +30,11 @@ usage() {
 环境变量:
   KEYSEAL_NATIVE_HOST_BIN        直接指定要安装的 keyseal-native-host 可执行文件路径
 
-说明:
-  macOS 当前仅适配 Google Chrome；不会为 Microsoft Edge、Brave 或 Chromium 写入 manifest。
+写入以下浏览器的用户级 NativeMessagingHosts manifest（各浏览器相互独立）：
+  Google Chrome、Microsoft Edge、Chromium、Brave
+
+提示：如果某个浏览器从未启动过，macOS 可能阻止脚本创建它的数据目录。
+      请先启动一次该浏览器（例如打开空白窗口后退出），再重新运行本脚本。
 EOF
 }
 
@@ -57,7 +63,7 @@ done
 case "$CONFIGURATION" in
     debug|release) ;;
     *)
-        echo "错误：--configuration 只能是 debug 或 release（收到：$CONFIGURATION）" >&2
+        echo "错误：--configuration 只能是 debug 或 release（收到：${CONFIGURATION}）" >&2
         exit 2
         ;;
 esac
@@ -112,25 +118,16 @@ if [ -z "$EXTENSION_ID" ]; then
     exit 1
 fi
 if [ "$EXTENSION_ID" != "$EXPECTED_EXTENSION_ID" ]; then
-    echo "警告：扩展 ID 为 $EXTENSION_ID，与 README 记录的 $EXPECTED_EXTENSION_ID 不一致；已以 manifest 计算值为准。" >&2
+    echo "警告：扩展 ID 为 ${EXTENSION_ID}，与 README 记录的 ${EXPECTED_EXTENSION_ID} 不一致；已以 manifest 计算值为准。" >&2
 fi
 
 json_escape() {
     printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 
-CHROME_HOST_DIR="$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
-MANIFEST_PATH="$CHROME_HOST_DIR/$HOST_NAME.json"
 INSTALL_ROOT="$HOME/Library/Application Support/Keyseal"
 BIN_DIR="$INSTALL_ROOT/bin"
 INSTALLED_BINARY="$BIN_DIR/keyseal-native-host"
-
-if ! mkdir -p "$CHROME_HOST_DIR" 2>/dev/null; then
-    echo "错误：无法创建 $CHROME_HOST_DIR" >&2
-    echo "      macOS 可能限制了访问 Chrome 的 Application Support 目录。" >&2
-    echo "      请确认已安装 Google Chrome，并在系统「终端」中重新运行本脚本。" >&2
-    exit 1
-fi
 
 mkdir -p "$BIN_DIR"
 install -m 0755 "$BINARY" "$INSTALLED_BINARY"
@@ -149,24 +146,68 @@ MANIFEST_CONTENT="$(cat <<EOF
 EOF
 )"
 
-if ! printf '%s\n' "$MANIFEST_CONTENT" > "$MANIFEST_PATH" 2>/dev/null; then
-    echo "错误：无法写入 $MANIFEST_PATH" >&2
-    echo "      请在系统「终端」中重新运行本脚本，或检查 Chrome 目录权限。" >&2
-    exit 1
-fi
+# Browser user-data directories on macOS.
+BROWSER_DIRS="
+$HOME/Library/Application Support/Google/Chrome|Google Chrome|Google Chrome.app
+$HOME/Library/Application Support/Microsoft Edge|Microsoft Edge|Microsoft Edge.app
+$HOME/Library/Application Support/Chromium|Chromium|Chromium.app
+$HOME/Library/Application Support/BraveSoftware/Brave-Browser|Brave|Brave Browser.app
+"
 
 echo ""
-echo "Keyseal 本地桥接已安装 (macOS · Google Chrome)"
+echo "Keyseal 本地桥接 (macOS)"
 echo "  扩展 ID  : $EXTENSION_ID"
 echo "  主机程序 : $INSTALLED_BINARY"
-echo "  主机清单 : $MANIFEST_PATH"
-echo "  提示     : macOS 当前仅适配 Google Chrome；Edge / Brave / Chromium 暂不适配。"
 echo ""
+echo "  NativeMessagingHosts manifest:"
+
+WRITTEN=0
+FAILED=0
+while IFS='|' read -r browser_dir browser_name app_name; do
+    [ -n "$browser_dir" ] || continue
+    host_dir="$browser_dir/NativeMessagingHosts"
+    manifest_path="$host_dir/$HOST_NAME.json"
+
+    if ! mkdir -p "$host_dir" 2>/dev/null; then
+        FAILED=$((FAILED + 1))
+        echo "  [跳过] ${browser_name}：无法创建 ${host_dir}"
+        if [ -d "/Applications/$app_name" ] || [ -d "$HOME/Applications/$app_name" ]; then
+            echo "         已检测到 ${browser_name}；请先启动一次该浏览器（使其创建数据目录）后重新运行本脚本。"
+        else
+            echo "         未检测到 ${app_name}；安装并首次启动该浏览器后再运行本脚本。"
+        fi
+        continue
+    fi
+
+    if ! printf '%s\n' "$MANIFEST_CONTENT" > "$manifest_path" 2>/dev/null; then
+        FAILED=$((FAILED + 1))
+        echo "  [跳过] ${browser_name}：无法写入 ${manifest_path}（请检查目录权限后重试）"
+        continue
+    fi
+
+    WRITTEN=$((WRITTEN + 1))
+    printf '  [已写入] %-14s %s\n' "$browser_name" "$manifest_path"
+done <<< "$BROWSER_DIRS"
+
+echo ""
+if [ "$WRITTEN" -eq 0 ]; then
+    echo "错误：没有写入任何浏览器的 NativeMessagingHosts manifest。" >&2
+    echo "      请确认浏览器已安装并至少启动过一次，然后在系统「终端」中重新运行本脚本。" >&2
+    exit 1
+fi
+if [ "$FAILED" -gt 0 ]; then
+    echo "提示：${FAILED} 个浏览器未写入 manifest（原因见上）。写入成功的浏览器可正常使用；"
+    echo "      其余浏览器首次启动并退出后重新运行本脚本即可补写。"
+    echo ""
+fi
+
 echo "下一步："
-echo "  1. 打开 chrome://extensions"
+echo "  1. 打开对应浏览器的扩展管理页："
+echo "     Chrome: chrome://extensions  Edge: edge://extensions"
+echo "     Brave: brave://extensions    Chromium: chrome://extensions"
 echo "  2. 开启「开发者模式」->「加载已解压的扩展程序」"
 echo "  3. 选择目录: $REPO_ROOT/browser-extension"
-echo "  4. 先运行 Keyseal 桌面端创建保险库，再点击 Chrome 工具栏的 Keyseal 图标"
+echo "  4. 先运行 Keyseal 桌面端创建保险库，再点击工具栏的 Keyseal 图标"
 echo "  5. 更新扩展后请在扩展管理页点「重新加载」，并刷新目标页面"
 echo ""
-echo "卸载：$SCRIPT_DIR/uninstall-native-host.sh（不会删除保险库）"
+echo "卸载：${SCRIPT_DIR}/uninstall-native-host.sh（不会删除保险库或浏览器扩展）"

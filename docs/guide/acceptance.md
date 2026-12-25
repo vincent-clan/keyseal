@@ -77,8 +77,8 @@ cargo test -p keyseal-win-provider
 ### 安装与基础
 
 - [ ] 构建 `keyseal-native-host`；
-- [ ] 运行对应平台安装脚本（Windows / macOS）；
-- [ ] 在 Chrome（Windows 也可 Edge）加载 `browser-extension`；
+- [ ] 运行对应平台安装脚本（Windows / macOS；macOS 需先启动一次目标浏览器以创建数据目录）；
+- [ ] 在目标浏览器（Windows：Chrome / Edge / Chromium；macOS：Chrome / Edge / Brave / Chromium）加载 `browser-extension`；
 - [ ] 确认扩展 ID 为 `iomnddeakpgnkboildmogmldncidocfj`；
 - [ ] 点击工具栏 Keyseal 图标，显示解锁界面；
 - [ ] 错误主密码有明确错误提示；

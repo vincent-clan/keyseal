@@ -6,10 +6,10 @@
 
 - Rust 桌面端（Windows / macOS / Linux 构建）；
 - 本地加密保险库、密码、TOTP/恢复码、Passkey、安全笔记、生成器；
-- Chrome / Edge Manifest V3 扩展与 Native Messaging 桥接；
+- Manifest V3 扩展（Chrome / Edge / Brave / Chromium）与 Native Messaging 桥接；
 - 密码、TOTP、Passkey 网页自动填充；
 - Windows Credential Provider（Credential UI）；
-- macOS Google Chrome native host 安装脚本；
+- macOS native host 安装脚本（Chrome / Edge / Chromium / Brave，Edge 与 Brave 已端到端验证）；
 - VitePress 文档站。
 
 ## 桌面端后续方向
@@ -25,11 +25,12 @@
 
 ### 浏览器扩展
 
+- Linux native host 安装脚本与验证；
+- Windows 安装脚本注册 Brave（当前覆盖 Chrome / Edge / Chromium）；
 - Firefox 扩展（需适配 Manifest V3 差异与原生消息）；
 - `mediation: "conditional"` 被动 Passkey 自动填充；
 - 跨域 iframe 的登录表单与 WebAuthn 接管；
 - 更多 Passkey 算法（PS256、EdDSA 等）与 WebAuthn 扩展（PRF、largeBlob）；
-- macOS Edge / Brave / Chromium 适配与 manifest 写入；
 - 更智能的表单识别与自定义 Web 组件兼容。
 
 ### 数据与体验

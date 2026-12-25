@@ -1,16 +1,15 @@
 #!/bin/bash
-# Removes the Keyseal native messaging host registration and installed binary.
-# The vault (~/Library/Application Support/Keyseal/vault.keyseal) and the
-# Chrome extension itself are left untouched.
+# Removes the Keyseal native messaging host registration (Chrome, Edge,
+# Chromium, Brave) and the installed binary. The vault
+# (~/Library/Application Support/Keyseal/vault.keyseal) and browser extensions
+# themselves are left untouched.
 set -euo pipefail
 
 HOST_NAME="com.keyseal.native"
 INSTALL_ROOT="$HOME/Library/Application Support/Keyseal"
 INSTALLED_BINARY="$INSTALL_ROOT/bin/keyseal-native-host"
 
-# macOS currently supports Google Chrome only. The other directories are
-# cleaned up as well so manifests left by earlier macOS script versions
-# (Edge / Chromium / Brave) are removed if present.
+# All browsers supported by the macOS installer: Chrome, Edge, Chromium, Brave.
 BROWSER_DIRS="
 $HOME/Library/Application Support/Google/Chrome
 $HOME/Library/Application Support/Microsoft Edge
@@ -40,4 +39,6 @@ fi
 
 echo ""
 echo "Keyseal 本地桥接注册已移除（保险库文件未受影响）。"
-echo "请在 chrome://extensions 中手动移除 Keyseal 扩展。"
+echo "请在对应浏览器的扩展管理页手动移除 Keyseal 扩展："
+echo "  Chrome: chrome://extensions  Edge: edge://extensions"
+echo "  Brave: brave://extensions    Chromium: chrome://extensions"

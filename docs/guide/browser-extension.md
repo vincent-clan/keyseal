@@ -12,7 +12,7 @@
 | 平台 | 浏览器支持 | 安装脚本 |
 | --- | --- | --- |
 | Windows | Chrome / Edge / Chromium | `packaging\windows\install-native-host.ps1` |
-| macOS | **仅 Google Chrome**（Edge / Brave / Chromium 未适配） | `packaging/macos/install-native-host.sh` |
+| macOS | Chrome / Edge / Brave / Chromium（Edge、Brave 已端到端验证） | `packaging/macos/install-native-host.sh` |
 | Linux | 暂无安装脚本 | — |
 
 ## 准备工作
@@ -64,9 +64,13 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\install-native-host.p
 
 ## macOS 安装
 
-macOS 当前仅适配 **Google Chrome**。
+macOS 支持 **Google Chrome、Microsoft Edge、Chromium、Brave**（Edge 159 与 Brave 1.101 已完成端到端验证；Chrome 使用 Chrome for Testing 159 验证；Chromium 使用相同 manifest 布局）。
 
-### 1. 安装本机桥接
+### 1. 启动一次目标浏览器
+
+macOS 的应用数据保护可能拒绝从终端创建尚未启动过的浏览器顶层 `Application Support` 目录。**请先打开一次要使用的浏览器（例如 Edge 或 Brave，看到窗口即可），再退出该浏览器。**
+
+### 2. 安装本机桥接
 
 在**系统「终端」**中运行：
 
@@ -79,9 +83,12 @@ cargo build --release -p keyseal-native-host
 脚本会：
 
 - 把可执行文件安装到 `~/Library/Application Support/Keyseal/bin/keyseal-native-host`（`chmod 0755`）；
-- 计算扩展 ID 并写入：
-  `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json`
-- 不修改保险库文件。
+- 计算扩展 ID，并为各浏览器写入用户级 manifest（`name: "com.keyseal.native"`、`allowed_origins` 指向固定扩展 ID、`path` 指向已安装二进制）：
+  - Google Chrome：`~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json`
+  - Microsoft Edge：`~/Library/Application Support/Microsoft Edge/NativeMessagingHosts/com.keyseal.native.json`
+  - Chromium：`~/Library/Application Support/Chromium/NativeMessagingHosts/com.keyseal.native.json`
+  - Brave：`~/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.keyseal.native.json`
+- 不修改保险库文件；某个浏览器数据目录未就绪时会单独跳过并提示，不影响其他浏览器。
 
 可选参数：
 
@@ -90,11 +97,11 @@ cargo build --release -p keyseal-native-host
 KEYSEAL_NATIVE_HOST_BIN=/path/to/keyseal-native-host ./packaging/macos/install-native-host.sh
 ```
 
-> macOS 可能限制访问 Chrome 的 `Application Support` 目录。如果脚本创建或写入失败，请确认已安装 Google Chrome，并在系统「终端」中重试。
+> 如果输出中某个浏览器显示「跳过：无法创建 …」，请先启动一次该浏览器并退出，然后重新运行安装脚本。脚本不会修改系统级 `/Library` 目录或浏览器内部数据。
 
-### 2. 加载扩展
+### 3. 加载扩展
 
-1. 打开 Chrome：`chrome://extensions`；
+1. 打开目标浏览器的扩展管理页：Chrome / Chromium：`chrome://extensions`；Edge：`edge://extensions`；Brave：`brave://extensions`；
 2. 开启「开发者模式」；
 3. 点击「加载已解压的扩展程序」；
 4. 选择仓库的 `browser-extension` 目录；
@@ -176,7 +183,7 @@ Windows 也可以使用 PowerShell 启动一个静态服务器，或使用任意
 1. 是否已运行对应平台的 native host 安装脚本；
 2. 扩展 ID 是否为 `iomnddeakpgnkboildmogmldncidocfj`；
 3. Windows 检查 manifest 是否存在于 `%LOCALAPPDATA%\Keyseal\native-host\com.keyseal.native.json`，以及注册表项是否已写入；
-4. macOS 检查 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json`；
+4. macOS 检查对应浏览器的 manifest 是否存在：Chrome `Google/Chrome`、Edge `Microsoft Edge`、Chromium、Brave `BraveSoftware/Brave-Browser` 下的 `NativeMessagingHosts/com.keyseal.native.json`；若首次运行安装脚本时浏览器数据目录尚未创建，请先启动一次该浏览器并重跑脚本；
 5. 修改扩展文件后，在扩展管理页点击「重新加载」，并刷新已打开的网页。
 
 ### 提示找不到保险库

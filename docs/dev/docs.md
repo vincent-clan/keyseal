@@ -104,7 +104,7 @@ docs/
 
 - 使用简体中文，命令/文件名/产品名保留英文原文；
 - 安装步骤必须给出完整命令、预期结果与常见错误；
-- 浏览器自动填充明确区分 Windows（Chrome / Edge / Chromium）与 macOS（仅 Google Chrome）；
+- 浏览器自动填充明确区分 Windows（Chrome / Edge / Chromium）、macOS（Chrome / Edge / Brave / Chromium）与 Linux（暂无安装脚本）；
 - 不把未验证平台写成“已验证”；未测试内容标注限制；
 - 不展示真实敏感数据；
 - 每个功能页至少包含：前提、操作步骤、结果确认、限制或排错。

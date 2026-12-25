@@ -57,10 +57,10 @@ Native host 也可以直接用 `KEYSEAL_VAULT_PATH` 指定测试保险库文件�
 - `cargo test -p keyseal-core -p keyseal-native-host`（33 passed）；
 - `cargo build --release -p keyseal-desktop -p keyseal-native-host`；
 - 桌面端启动、中文渲染、保险库 `0600`、密码/TOTP/Passkey、剪贴板自动清除、导出对话框、重启持久化；
-- native host 安装/卸载往返与 manifest 校验；
-- Chrome for Testing 加载扩展后的密码填充、TOTP 浮标/分格输入、Passkey 注册/登录与伪造 `rpId` 拒绝。
-
-macOS 当前只适配 Google Chrome；Edge / Brave / Chromium 的 manifest 不会由安装脚本写入。
+- native host 安装/卸载往返与 Chrome / Edge / Chromium / Brave manifest JSON 校验（本机未安装 Chromium 浏览器，Chromium 仅校验 manifest 布局）；
+- Chrome for Testing 加载扩展后的密码填充、TOTP 浮标/分格输入、Passkey 注册/登录与伪造 `rpId` 拒绝；
+- Edge 159 与 Brave 1.101（隔离 profile + `--load-extension`）完整端到端：native host 解锁/搜索/填充/锁定、TOTP 浮标、Passkey 注册/登录断言、伪造 `rpId` 拒绝、扩展弹窗显示与填充；
+- macOS 首次启动目标浏览器后，`install-native-host.sh` 写入 Edge / Brave / Chromium / Chrome 四个用户级 manifest（未启动过的浏览器会被跳过，不阻塞其他浏览器）。
 
 ## Windows 专项验证
 

@@ -137,10 +137,12 @@ cargo build --release -p keyseal-native-host
   ```powershell
   powershell -ExecutionPolicy Bypass -File packaging\windows\install-native-host.ps1
   ```
-- macOS（仅 Google Chrome）：
+- macOS（Google Chrome / Microsoft Edge / Chromium / Brave）：
   ```bash
   ./packaging/macos/install-native-host.sh
   ```
+
+> macOS 上请先启动一次 Edge / Brave 等目标浏览器再运行安装脚本，使浏览器创建其 `Application Support` 数据目录；未就绪的浏览器会被脚本跳过并提示，之后重跑即可补写。
 
 然后把 `browser-extension/` 作为未打包扩展加载到浏览器。完整步骤见 [扩展与本机桥接安装](/guide/browser-extension)。
 

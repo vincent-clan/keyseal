@@ -4,7 +4,7 @@ title: Keyseal 钥印文档
 hero:
   name: Keyseal 钥印
   text: 本地优先的密码保险库
-  tagline: Rust + egui 桌面客户端，数据只保存在本机；支持 Windows / macOS / Linux，以及 Chrome / Edge 浏览器自动填充。
+  tagline: Rust + egui 桌面客户端，数据只保存在本机；支持 Windows / macOS / Linux，以及 Chrome / Edge / Brave 浏览器自动填充。
   actions:
     - theme: brand
       text: 快速开始
@@ -27,7 +27,7 @@ features:
   - title: 浏览器自动填充
     details: Manifest V3 扩展 + Rust native host：密码填充、TOTP 实时验证码与页面浮标、Passkey 注册与登录断言，网页标准 WebAuthn 结果对象。
   - title: 跨平台
-    details: Windows 支持 Chrome / Edge / Chromium，另有 Windows Credential UI 的 Credential Provider；macOS 已适配 Google Chrome。
+    details: Windows 支持 Chrome / Edge / Chromium，另有 Windows Credential UI 的 Credential Provider；macOS 支持 Chrome / Edge / Brave / Chromium。
 ---
 
 <div class="home-screens">

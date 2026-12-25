@@ -11,7 +11,7 @@ crates/
 ├── keyseal-native-host   # Native Messaging 桥接（stdin/stdout JSON）
 ├── keyseal-win-provider  # Windows Credential Provider（仅 Windows）
 └── keyseal-cred-demo     # Windows Credential UI 验收程序
-browser-extension/        # Manifest V3 扩展（Chrome / Edge）
+browser-extension/        # Manifest V3 扩展（Chrome / Edge / Brave / Chromium）
 packaging/                # 平台安装/卸载脚本
 docs/                     # VitePress 文档站
 ```

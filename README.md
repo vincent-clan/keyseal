@@ -2,9 +2,9 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-A cross-platform local password manager built with Rust + egui, inspired by Apple's Passwords app: three-pane layout, locally encrypted vault, password generator, TOTP codes and recovery codes, passkeys, and secure notes. It also integrates **browser autofill**: a Chrome/Edge extension for passwords, TOTP codes and Passkey/WebAuthn, plus a native messaging host. Windows supports Chrome / Edge and also ships a Windows Credential UI Credential Provider; macOS currently supports Chrome only.
+A cross-platform local password manager built with Rust + egui, inspired by Apple's Passwords app: three-pane layout, locally encrypted vault, password generator, TOTP codes and recovery codes, passkeys, and secure notes. It also integrates **browser autofill**: a Manifest V3 extension (Chrome / Edge / Brave / Chromium) for passwords, TOTP codes and Passkey/WebAuthn, plus a native messaging host. Windows supports Chrome / Edge / Chromium and also ships a Windows Credential UI Credential Provider; macOS supports Chrome / Edge / Brave / Chromium (Chrome, Edge and Brave verified end-to-end; Chromium uses the same manifest layout).
 
-> Current version: `0.1.0` (desktop on Windows / macOS / Linux; browser autofill on Windows (Chrome / Edge) and macOS (Chrome); Credential Provider on Windows only). Private repository: <https://github.com/vincent-clan/keyseal>
+> Current version: `0.1.0` (desktop on Windows / macOS / Linux; browser autofill on Windows (Chrome / Edge / Chromium) and macOS (Chrome / Edge / Brave / Chromium); Credential Provider on Windows only). Private repository: <https://github.com/vincent-clan/keyseal>
 >
 > Full documentation site (VitePress): see `docs/`. Local preview with Bun: `cd docs && bun install && bun run docs:dev`.
 
@@ -12,7 +12,7 @@ A cross-platform local password manager built with Rust + egui, inspired by Appl
 | --- | --- |
 | ![Lock screen](docs/screenshots/lock-dark.png) | ![Main window](docs/screenshots/main-dark.png) |
 
-Browser autofill (Windows Chrome / Edge; macOS Chrome + native host): password fill, live TOTP codes and the web passkey overlay.
+Browser autofill (Windows: Chrome / Edge / Chromium; macOS: Chrome / Edge / Brave / Chromium + native host): password fill, live TOTP codes and the web passkey overlay.
 
 | Extension popup (passwords + live TOTP) | Web passkey picker overlay |
 | --- | --- |
@@ -43,7 +43,7 @@ Browser autofill (Windows Chrome / Edge; macOS Chrome + native host): password f
 
 Browsers do not expose a unified "password fill provider" interface for web forms. The mechanism that actually fills login forms is the **browser extension + native messaging host**; Windows and macOS share the same extension and the same `com.keyseal.native` protocol. Windows additionally provides a **Credential Provider** for system sign-in/credential prompts (Windows only); macOS has no system Credential Provider and relies only on the browser extension + native host.
 
-#### 1. Browser autofill (Windows: Chrome / Edge; macOS: Chrome — both verified end-to-end)
+#### 1. Browser autofill (Windows: Chrome / Edge / Chromium; macOS: Chrome / Edge / Brave verified end-to-end; Chromium shares the same manifest layout)
 Extension: `browser-extension/` (Manifest V3, fixed extension ID `iomnddeakpgnkboildmogmldncidocfj`); native host: `keyseal-native-host` / `keyseal-native-host.exe` (Rust, speaking Chrome Native Messaging's stdin/stdout length-prefixed JSON protocol).
 
 **Capabilities**
@@ -93,7 +93,7 @@ cargo build --release -p keyseal-native-host
 powershell -ExecutionPolicy Bypass -File packaging\windows\install-native-host.ps1
 ```
 
-Then open `chrome://extensions` in Chrome (or `edge://extensions` in Edge):
+Then open the extensions page in the target browser (`chrome://extensions` in Chrome or Chromium, `edge://extensions` in Edge, `brave://extensions` in Brave):
 1. Enable Developer mode.
 2. Click "Load unpacked" and select the `browser-extension` directory.
 3. Start the desktop `keyseal` app first to create a vault and save at least one password entry (with a website URL such as `https://github.com`); add a TOTP code to that entry if needed; passkeys can be created in the desktop app or during web registration.
@@ -109,25 +109,28 @@ cargo build --release -p keyseal-native-host
 ./packaging/macos/install-native-host.sh
 ```
 
-The script installs the executable to `~/Library/Application Support/Keyseal/bin/keyseal-native-host` (`chmod +x`), computes the fixed extension ID from the `key` in `browser-extension/manifest.json` (same algorithm as the Windows script), and writes Chrome's native messaging manifest (`name: "com.keyseal.native"`, `type: "stdio"`, `allowed_origins: ["chrome-extension://iomnddeakpgnkboildmogmldncidocfj/"]`, `path` pointing to the installed binary):
+The script installs the executable to `~/Library/Application Support/Keyseal/bin/keyseal-native-host` (`chmod +x`), computes the fixed extension ID from the `key` in `browser-extension/manifest.json` (same algorithm as the Windows script), and writes each browser's native messaging manifest (`name: "com.keyseal.native"`, `type: "stdio"`, `allowed_origins: ["chrome-extension://iomnddeakpgnkboildmogmldncidocfj/"]`, `path` pointing to the installed binary). A browser whose data directory is not ready yet is skipped with a hint and does not block the others:
 
-- `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json`
+- Google Chrome: `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json`
+- Microsoft Edge: `~/Library/Application Support/Microsoft Edge/NativeMessagingHosts/com.keyseal.native.json`
+- Chromium: `~/Library/Application Support/Chromium/NativeMessagingHosts/com.keyseal.native.json`
+- Brave: `~/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.keyseal.native.json`
 
 Optional arguments: `--configuration debug` uses `target/debug/keyseal-native-host` (default: `release`); the `KEYSEAL_NATIVE_HOST_BIN=/path/to/keyseal-native-host` environment variable overrides the binary.
 
 > macOS notes:
-> - **macOS currently supports Google Chrome only. Microsoft Edge, Brave (and Chromium) are not adapted on macOS yet; the installer does not write manifests for them.** Windows keeps its existing Chrome / Edge / Chromium support.
-> - Run the installer in the system Terminal and make sure Google Chrome is installed. Chrome's `Application Support` directory may be protected by macOS app-data protections; if it cannot be created or written, the script exits with an error — retry in Terminal or check directory permissions.
-> - The installer only writes the native host binary and the Chrome manifest; it never touches `~/Library/Application Support/Keyseal/vault.keyseal`.
-> - Load the extension via `chrome://extensions` → enable Developer mode → "Load unpacked" → select the repository's `browser-extension` directory. Confirm the extension ID is `iomnddeakpgnkboildmogmldncidocfj`.
-> - Branded Chrome 137+ ignores the `--load-extension` command-line switch; for acceptance, use "Load unpacked" on the extensions page (automated end-to-end testing used Chrome for Testing 159 + `--load-extension`).
+> - Supported browsers on macOS: **Google Chrome, Microsoft Edge, Chromium and Brave** (macOS arm64 end-to-end verified with Edge 159 and Brave 1.101; Chrome verified with Chrome for Testing 159 using the same manifest content; Chromium uses the same layout and was not browser-tested here). Windows keeps Chrome / Edge / Chromium support; Linux currently has no installer script.
+> - Run the installer in the system Terminal. macOS app-data protection may refuse to create a browser's top-level `~/Library/Application Support/<Browser>` directory from a terminal when the browser has never been launched. Launch each target browser once (open a window, then quit) so it creates its data directory; the installer then writes the manifest. Browsers that still cannot be written are skipped individually with a message — rerun the installer after first launching them.
+> - The installer only writes the native host binary and browser manifests; it never touches `~/Library/Application Support/Keyseal/vault.keyseal`.
+> - Load the extension from the target browser's extensions page (Chrome/Chromium: `chrome://extensions`, Edge: `edge://extensions`, Brave: `brave://extensions`) → enable Developer mode → "Load unpacked" → select the repository's `browser-extension` directory. Confirm the extension ID is `iomnddeakpgnkboildmogmldncidocfj`.
+> - Branded Chrome/Edge 137+ ignore the `--load-extension` command-line switch; for acceptance, use "Load unpacked" on the extensions page (automated end-to-end testing used Chrome for Testing 159, Edge 159 and Brave 1.101 with isolated profiles and the `--load-extension` / feature-flag override).
 
-Uninstall the macOS bridge: `./packaging/macos/uninstall-native-host.sh`. It removes Chrome's `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json` and `~/Library/Application Support/Keyseal/bin/keyseal-native-host` (and the `bin` directory if empty; any manifests left by earlier macOS script versions are cleaned up too) without deleting the vault or the extension; then remove the extension from the extensions page.
+Uninstall the macOS bridge: `./packaging/macos/uninstall-native-host.sh`. It removes the four manifests above and `~/Library/Application Support/Keyseal/bin/keyseal-native-host` (and the `bin` directory if empty) without deleting the vault or the extension; then remove the extension from the extensions page.
 
 **Current limitations**
 - Top-level pages only; login forms inside iframes and cross-origin iframe WebAuthn requests are not handled yet.
 - Firefox is not supported (depends on Chrome/Edge Manifest V3 `nativeMessaging` and `world: "MAIN"` content scripts).
-- **macOS currently supports Google Chrome only**: Edge, Brave and Chromium are not adapted on macOS and get no native host installation; Windows keeps Chrome / Edge / Chromium support.
+- Browser installer coverage: Windows covers Chrome / Edge / Chromium (the Windows script does not register Brave); macOS covers Chrome / Edge / Brave / Chromium; Linux currently has no native host installer script.
 - Passkeys support ES256 (alg `-7`) only; if a page's `pubKeyCredParams` does not include `-7`, `NotSupportedError` is returned.
 - Passive passkey autofill with `mediation: "conditional"` is not taken over yet and is returned to the browser; only explicit `create/get` calls are handled.
 - WebAuthn extensions (PRF, largeBlob, etc.) are not supported; `userVerification` is treated as verified after the user unlocks/confirms.
@@ -225,7 +228,7 @@ macOS requires Xcode Command Line Tools (verified on macOS arm64 + Xcode with Ru
 ## Acceptance path
 
 1. **Desktop**: on first launch create a master password (at least 8 characters); add a password entry with a website (e.g. `https://github.com`), username and password; verify the generator, copy, 30-second clipboard clear, TOTP QR code, passkey export/import, theme switching, master password change, and persistence across restarts.
-2. **Browser autofill (password / TOTP / passkey)**: install the native host as above, load `browser-extension` in Chrome (Windows may also use Edge; macOS uses Chrome only) and refresh the target page:
+2. **Browser autofill (password / TOTP / passkey)**: install the native host as above, load `browser-extension` in the target browser (Windows: Chrome / Edge / Chromium; macOS: Chrome / Edge / Brave / Chromium) and refresh the target page:
    - Password: click the extension icon → enter the master password → click "Fill" on an entry; verify username and password are written into the login form; also verify wrong-password messaging, domain matching, whole-vault search, manual lock, and re-unlock.
    - TOTP: the entry needs a TOTP secret and website URL. Verify the popup shows live codes and countdowns, "Code" fills only the OTP, "Fill" fills password + page OTP, and focusing the OTP field shows the bottom-right chip which fills single or 6-box split inputs.
    - Passkey: click register and login on a test page or real site; the locked state asks for the master password first; after registration verify the vault gains a passkey entry; on login pick the passkey and confirm the site verifies it (signature can be verified in browser or server-side). Testing used a real WebAuthn page to verify: `instanceof PublicKeyCredential`, `fmt: "none"` attestation, rpIdHash, SPKI public key, ES256 assertion signature verification, userHandle, signature counter increment, and dialog selection.
@@ -244,13 +247,13 @@ macOS requires Xcode Command Line Tools (verified on macOS arm64 + Xcode with Ru
    cargo build --release -p keyseal-native-host
    ./packaging/macos/install-native-host.sh
    ```
-   Open `chrome://extensions` in Chrome and load `browser-extension`; confirm the extension ID is `iomnddeakpgnkboildmogmldncidocfj`.
+   Open the target browser's extensions page (Chrome/Chromium: `chrome://extensions`, Edge: `edge://extensions`, Brave: `brave://extensions`) and load `browser-extension`; confirm the extension ID is `iomnddeakpgnkboildmogmldncidocfj`. Launch Edge/Brave at least once before running the installer so their `Application Support` directories exist.
 3. Browser autofill: open a matching site (local acceptance page `http://localhost:8123/acceptance-test.html` or a real site) and click the Keyseal toolbar icon:
    - In the locked state, enter the master password to unlock (wrong password must show an error).
    - The popup shows entries for the current domain with live TOTP codes; "Fill" must write username, password and the page OTP field together; "Code" must fill only the OTP.
    - Focus the page OTP field; the bottom-right "Fill verification code" chip must appear and fill the current code on click.
    - On a WebAuthn-capable page click register/login: the passkey dialog (closed shadow root) must appear; registration adds a passkey to the vault; login returns a `PublicKeyCredential` whose signature the site can verify. A forged `rp.id` (e.g. `evil.example`) must return `SecurityError` without showing a dialog.
-4. Uninstall: `./packaging/macos/uninstall-native-host.sh`; confirm `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json` and the installed binary are removed while the vault remains.
+4. Uninstall: `./packaging/macos/uninstall-native-host.sh`; confirm the manifests under `Google/Chrome`, `Microsoft Edge`, `Chromium` and `BraveSoftware/Brave-Browser` (`NativeMessagingHosts/com.keyseal.native.json`) and the installed binary are removed while the vault remains.
 
 Automated checks:
 
@@ -274,7 +277,7 @@ cargo build -p keyseal-desktop -p keyseal-native-host
 
 **Not included in this version**
 - Native Windows sign-in/lock-screen Credential Provider tiles, Windows Hello/HPKE unlock, system Passkey Providers (Windows WebAuthn plugin API, macOS AuthenticationServices, Android Credential Manager).
-- A macOS system-level Credential Provider (macOS has no third-party provider interface comparable to Windows CredUI); macOS browser autofill uses the Chrome extension + native host only, and Edge, Brave (and Chromium) are not adapted on macOS yet.
+- A macOS system-level Credential Provider (macOS has no third-party provider interface comparable to Windows CredUI); macOS browser autofill uses the Chromium-based browser extension + native host only.
 - Mobile apps, end-to-end sync/cloud backup, CSV / 1Password / Bitwarden bulk import.
 - Live camera QR scanning (desktop decodes QR images or clipboard screenshots).
 - Login form filling inside iframes, WebAuthn takeover in cross-origin iframes, a Firefox extension, passive passkey autofill with `mediation: "conditional"`.
@@ -309,14 +312,14 @@ keyseal/
 │   ├── keyseal-native-host/              # Chrome/Edge native messaging host (find/get/totp/passkey_*)
 │   ├── keyseal-win-provider/             # Windows Credential Provider COM DLL (CredUI)
 │   └── keyseal-cred-demo/                # Credential UI acceptance helper
-├── browser-extension/                    # Manifest V3 extension (Chrome / Edge; macOS: Chrome only)
+├── browser-extension/                    # Manifest V3 extension (Chrome / Edge / Brave / Chromium)
 │   ├── page.js                           # Page main world: intercept WebAuthn create/get
 │   ├── bridge.js                         # Isolated world: Keyseal dialog, unlock/select/confirm, native host calls
 │   ├── content.js                        # Isolated world: password/OTP fill and TOTP chip
 │   ├── background.js                     # Service worker: native messaging port and method whitelist
 │   └── popup.*                           # Extension popup: unlock, search, live TOTP, fill/code buttons
 ├── packaging/windows/                    # native host and Credential Provider install/uninstall scripts
-├── packaging/macos/                      # macOS Google Chrome native host install/uninstall scripts and local acceptance page
+├── packaging/macos/                      # macOS native host install/uninstall scripts (Chrome / Edge / Chromium / Brave) and local acceptance page
 ├── docs/screenshots/
 ├── README.md                             # English README (entry point)
 └── README.zh-CN.md                       # Chinese README

@@ -107,11 +107,13 @@ xcode-select --install
 **macOS**
 
 - 是否在系统「终端」运行了 `./packaging/macos/install-native-host.sh`？
-- 检查：
+- 检查已安装二进制与对应浏览器 manifest：
   - `~/Library/Application Support/Keyseal/bin/keyseal-native-host`
-  - `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json`
-- macOS 仅适配 Google Chrome；Edge / Brave / Chromium 不能使用。
-- 如果写入 manifest 失败，确认 Chrome 已安装并检查 macOS 应用数据保护权限。
+  - Chrome：`~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.keyseal.native.json`
+  - Edge：`~/Library/Application Support/Microsoft Edge/NativeMessagingHosts/com.keyseal.native.json`
+  - Chromium：`~/Library/Application Support/Chromium/NativeMessagingHosts/com.keyseal.native.json`
+  - Brave：`~/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.keyseal.native.json`
+- 如果脚本提示某个浏览器被跳过，请先启动一次该浏览器（打开窗口后退出），再重新运行 `./packaging/macos/install-native-host.sh`。
 
 通用步骤：
 
@@ -158,9 +160,9 @@ xcode-select --install
 
 扩展会校验 `rp.id` 是否匹配当前页面域名。请检查网站是否配置了错误域名；这是安全保护，不是 bug。
 
-### macOS 能用 Edge 吗？
+### macOS 能用 Edge / Brave 吗？
 
-目前不行。macOS 当前仅适配 Google Chrome，安装脚本不会为 Edge / Brave / Chromium 写入 native host manifest。Windows 支持 Chrome / Edge / Chromium。
+可以。macOS 安装脚本支持 Chrome、Edge、Brave 与 Chromium。首次使用前请启动一次目标浏览器，再运行 `./packaging/macos/install-native-host.sh`；在对应扩展管理页加载 `browser-extension` 即可。Windows 目前脚本支持 Chrome / Edge / Chromium，暂未注册 Brave。
 
 ### 修改扩展文件后不生效
 

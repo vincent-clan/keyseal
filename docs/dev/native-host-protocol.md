@@ -1,6 +1,6 @@
 # Native Host 协议
 
-`keyseal-native-host` 实现 Chrome / Edge Native Messaging 协议：
+`keyseal-native-host` 实现 Chromium 系浏览器（Chrome / Edge / Brave / Chromium）的 Native Messaging 协议：
 
 - 读取：stdin 上 **4 字节小端无符号长度** + 该长度的 UTF-8 JSON；
 - 写入：stdout 上相同格式的 JSON 响应；
