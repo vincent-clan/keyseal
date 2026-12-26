@@ -5,7 +5,7 @@
 | 平台 | 桌面端 | 浏览器扩展 + 本机桥接 | Windows Credential Provider |
 | --- | --- | --- | --- |
 | Windows 10/11 | 支持 | Chrome / Edge / Chromium | 支持（Credential UI，需管理员注册） |
-| macOS | 支持（Apple Silicon 已验证） | Chrome / Edge / Brave / Chromium | 不提供 |
+| macOS | 支持（Universal 二进制：Apple Silicon + Intel；Apple Silicon 已验证） | Chrome / Edge / Brave / Chromium | 不提供 |
 | Linux | 支持构建与运行 | 暂未提供安装脚本 | 不提供 |
 | iOS / Android | 未实现 | — | — |
 
@@ -20,12 +20,13 @@
 ## macOS
 
 - 桌面端：`cargo build --release -p keyseal-desktop` → `target/release/keyseal`；
+- CI 发布的 macOS 压缩包为 Universal 二进制，`keyseal` 与 `keyseal-native-host` 同时包含 arm64 和 x86_64 架构，Apple Silicon 与 Intel Mac 均可直接运行；
 - 已在 macOS arm64 上完成端到端验证，包括保险库创建、TOTP、Passkey、剪贴板、导出对话框与原生文件对话框；
 - 浏览器桥接：`./packaging/macos/install-native-host.sh`，向 Google Chrome、Microsoft Edge、Chromium、Brave 各自的用户级 `NativeMessagingHosts` 目录写入 `com.keyseal.native.json`；
 - 已在 macOS arm64 上用 Edge 159 与 Brave 1.101 完成浏览器端到端验证（密码填充、TOTP 浮标、Passkey 注册/登录、伪造 `rpId` 拒绝、弹窗填充）；Chrome 使用 Chrome for Testing 159 验证；
 - macOS 应用数据保护可能拒绝从终端创建尚未启动过的浏览器顶层 `Application Support` 目录。请先启动一次目标浏览器（Edge / Brave 等）再运行安装脚本；脚本会单独跳过未就绪的浏览器并提示，可稍后重跑补写；
 - macOS 不提供类似 Windows CredUI 的第三方凭据提供程序接口，因此没有系统级 Credential Provider；Passkey 仍通过浏览器扩展接管网页 WebAuthn；
-- Intel Mac 未单独实测；Apple Silicon 已验证。
+- Intel Mac 的 x86_64 slice 由 CI 交叉编译并合入 Universal 二进制，但尚未在实体 Intel Mac 上实机验收；Apple Silicon 已验证。
 
 ## Linux
 

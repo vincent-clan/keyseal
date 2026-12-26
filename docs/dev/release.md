@@ -24,10 +24,12 @@
 | Runner | 产物 |
 | --- | --- |
 | `windows-latest` | `keyseal-<version>-windows-x64.zip`（`target/release/keyseal.exe`、`keyseal-native-host.exe`、`keyseal_win_provider.dll`、安装脚本、扩展、README、LICENSE） |
-| `macos-latest` | `keyseal-<version>-macos-arm64.tar.gz`（`target/release/keyseal`、`keyseal-native-host`、macOS 安装脚本、扩展、README、LICENSE） |
+| `macos-latest` | `keyseal-<version>-macos-universal.tar.gz`（Universal 2 二进制，同时支持 Apple Silicon 与 Intel Mac；包含 `target/release/keyseal`、`keyseal-native-host`、macOS 安装脚本、扩展、README、LICENSE） |
 | `ubuntu-latest` | `keyseal-<version>-linux-x64.tar.gz`（`target/release/keyseal`、`keyseal-native-host`、扩展、README、LICENSE） |
 
 > 压缩包保持仓库的相对目录结构（`target/release/`、`packaging/windows/` 或 `packaging/macos/`、`browser-extension/`），这样安装脚本无需修改即可直接使用。
+>
+> macOS 构建会分别编译 `aarch64-apple-darwin` 与 `x86_64-apple-darwin` 两个目标，再用 `lipo -create` 合并 `keyseal` 和 `keyseal-native-host`，打包前用 `lipo -archs` 校验两个架构都存在。
 
 各 runner 先上传 artifact，最后一个 `release` job 合并全部产物并通过 `softprops/action-gh-release@v2` 创建 Release，自动生成 Release Notes。
 

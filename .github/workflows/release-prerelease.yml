@@ -54,8 +54,8 @@ jobs:
             label: Windows x64
             artifact: keyseal-${{ needs.classify.outputs.version }}-windows-x64.zip
           - os: macos-latest
-            label: macOS arm64
-            artifact: keyseal-${{ needs.classify.outputs.version }}-macos-arm64.tar.gz
+            label: macOS Universal
+            artifact: keyseal-${{ needs.classify.outputs.version }}-macos-universal.tar.gz
           - os: ubuntu-latest
             label: Linux x64
             artifact: keyseal-${{ needs.classify.outputs.version }}-linux-x64.tar.gz
@@ -91,6 +91,20 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
             cargo build --release -p keyseal-desktop -p keyseal-native-host -p keyseal-win-provider
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            rustup target add aarch64-apple-darwin x86_64-apple-darwin
+            for target in aarch64-apple-darwin x86_64-apple-darwin; do
+              cargo build --release --target "$target" -p keyseal-desktop -p keyseal-native-host
+            done
+            mkdir -p target/release
+            for bin in keyseal keyseal-native-host; do
+              lipo -create \
+                "target/aarch64-apple-darwin/release/${bin}" \
+                "target/x86_64-apple-darwin/release/${bin}" \
+                -output "target/release/${bin}"
+              chmod +x "target/release/${bin}"
+              lipo -info "target/release/${bin}"
+            done
           else
             cargo build --release -p keyseal-desktop -p keyseal-native-host
           fi
@@ -101,7 +115,7 @@ jobs:
         run: |
           version="${{ needs.classify.outputs.version }}"
           stage_linux="keyseal-${version}-linux-x64"
-          stage_macos="keyseal-${version}-macos-arm64"
+          stage_macos="keyseal-${version}-macos-universal"
           stage_windows="keyseal-${version}-windows-x64"
           mkdir -p dist
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -117,6 +131,14 @@ jobs:
             stage="dist/${stage_macos}"
             mkdir -p "$stage/packaging/macos" "$stage/browser-extension" "$stage/target/release"
             cp target/release/keyseal target/release/keyseal-native-host "$stage/target/release/"
+            file "$stage/target/release/keyseal" "$stage/target/release/keyseal-native-host"
+            for bin in keyseal keyseal-native-host; do
+              archs="$(lipo -archs "$stage/target/release/${bin}")"
+              if [ "$archs" != "x86_64 arm64" ] && [ "$archs" != "arm64 x86_64" ]; then
+                echo "::error::${bin} is not a universal binary (archs: ${archs})"
+                exit 1
+              fi
+            done
             cp packaging/macos/* "$stage/packaging/macos/"
             chmod +x "$stage/packaging/macos/install-native-host.sh" "$stage/packaging/macos/uninstall-native-host.sh"
             cp -r browser-extension/. "$stage/browser-extension/"

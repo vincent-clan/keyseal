@@ -79,7 +79,7 @@ export KEYSEAL_GITHUB_TOKEN="ghp_xxxxxxxxxxxxxxxxxxxx"
 1. 点击「打开 GitHub Release 页面」；
 2. 下载与当前平台、架构匹配的压缩包；
    - Windows x64：`keyseal-<version>-windows-x64.zip`
-   - macOS arm64：`keyseal-<version>-macos-arm64.tar.gz`
+   - macOS Universal（Apple Silicon + Intel）：`keyseal-<version>-macos-universal.tar.gz`
    - Linux x64：`keyseal-<version>-linux-x64.tar.gz`
 3. 解压压缩包；二进制位于解压目录的 `target/release/` 下（Windows 为 `target\release\keyseal.exe`），替换旧的 `keyseal` 可执行文件；
 4. 如使用浏览器自动填充，一并更新解压目录 `target/release/` 中的 `keyseal-native-host`，然后在解压目录运行安装脚本：
