@@ -172,7 +172,7 @@ fn tampered_ciphertext_is_rejected() {
 }
 
 #[test]
-fn export_backup_is_independently_openable() {
+fn export_vault_file_is_independently_openable() {
     let dir = tempdir().unwrap();
     let source = dir.path().join("vault.keyseal");
     let backup = dir.path().join("backups").join("vault-backup.keyseal");
@@ -180,12 +180,52 @@ fn export_backup_is_independently_openable() {
     session
         .vault_mut()
         .upsert(Item::new_note("Note", "backup content"));
-    session.export_encrypted_backup(&backup).unwrap();
+    session.export_vault_file(&backup).unwrap();
     let reopened = VaultSession::open(&backup, MASTER).unwrap();
     assert_eq!(
         reopened.vault().items[0].note().unwrap().content,
         "backup content"
     );
+}
+
+#[test]
+fn import_vault_file_keeps_same_password_and_replaces_target() {
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("source.keyseal");
+    let exported = dir.path().join("transfer.keyseal");
+    let target = dir.path().join("target.keyseal");
+
+    let mut session = VaultSession::create(&source, MASTER).unwrap();
+    session
+        .vault_mut()
+        .upsert(Item::new_note("Imported note", "portable secret"));
+    session.export_vault_file(&exported).unwrap();
+
+    let existing = VaultSession::create(&target, "another master password").unwrap();
+    drop(existing);
+
+    keyseal_core::import_vault_file(&exported, &target).unwrap();
+    let reopened = VaultSession::open(&target, MASTER).unwrap();
+    assert_eq!(
+        reopened.vault().items[0].note().unwrap().content,
+        "portable secret"
+    );
+    assert!(VaultSession::open(&target, "another master password").is_err());
+}
+
+#[test]
+fn import_vault_file_rejects_invalid_file_and_same_path() {
+    let dir = tempdir().unwrap();
+    let invalid = dir.path().join("not-a-vault.keyseal");
+    let target = dir.path().join("target.keyseal");
+    fs::write(&invalid, b"{\"hello\":\"world\"}").unwrap();
+    assert!(keyseal_core::validate_vault_file(&invalid).is_err());
+    assert!(keyseal_core::import_vault_file(&invalid, &target).is_err());
+    assert!(!target.exists());
+
+    let source = dir.path().join("source.keyseal");
+    VaultSession::create(&source, MASTER).unwrap();
+    assert!(keyseal_core::import_vault_file(&source, &source).is_err());
 }
 
 #[test]

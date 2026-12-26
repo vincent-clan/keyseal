@@ -222,12 +222,13 @@ macOS requires Xcode Command Line Tools (verified on macOS arm64 + Xcode with Ru
 
 - The `KEYSEAL_DATA_DIR` environment variable overrides the data directory (portable mode / isolated testing).
 - You can also click "Open another vault…" on the lock screen or "Change save location…" when creating a vault.
+- To move a vault to another computer: unlock it, use "Settings → Export vault file…", then click "Import vault…" on the target computer's lock screen and enter the same master password.
 - UI preferences are stored in `config.json` in the same directory (theme and last vault path only, no secrets).
-- The master password cannot be recovered; keep backups via "Settings → Export encrypted backup".
+- The master password cannot be recovered; keep backups via "Settings → Export vault file".
 
 ## Acceptance path
 
-1. **Desktop**: on first launch create a master password (at least 8 characters); add a password entry with a website (e.g. `https://github.com`), username and password; verify the generator, copy, 30-second clipboard clear, TOTP QR code, passkey export/import, theme switching, master password change, and persistence across restarts.
+1. **Desktop**: on first launch create a master password (at least 8 characters); add a password entry with a website (e.g. `https://github.com`), username and password; verify the generator, copy, 30-second clipboard clear, TOTP QR code, passkey export/import, vault file export/import, theme switching, master password change, and persistence across restarts.
 2. **Browser autofill (password / TOTP / passkey)**: install the native host as above, load `browser-extension` in the target browser (Windows: Chrome / Edge / Chromium; macOS: Chrome / Edge / Brave / Chromium) and refresh the target page:
    - Password: click the extension icon → enter the master password → click "Fill" on an entry; verify username and password are written into the login form; also verify wrong-password messaging, domain matching, whole-vault search, manual lock, and re-unlock.
    - TOTP: the entry needs a TOTP secret and website URL. Verify the popup shows live codes and countdowns, "Code" fills only the OTP, "Fill" fills password + page OTP, and focusing the OTP field shows the bottom-right chip which fills single or 6-box split inputs.

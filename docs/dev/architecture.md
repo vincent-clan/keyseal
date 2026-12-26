@@ -30,7 +30,7 @@ docs/                     # VitePress 文档站
 | 文件 | 职责 |
 | --- | --- |
 | `src/crypto.rs` | Argon2id 密钥派生、XChaCha20-Poly1305 信封加密/解密、KDF 参数 |
-| `src/vault.rs` | `VaultSession` 创建/打开/保存/改密/校验/加密备份；原子写入与 `0600` 权限 |
+| `src/vault.rs` | `VaultSession` 创建/打开/保存/改密/校验、导出与导入保险库文件；原子写入与 `0600` 权限 |
 | `src/model.rs` | `Vault`、`VaultSettings`、`Item`、`ItemData`、`LoginData`、`PasskeyData`、`TotpConfig` 等 |
 | `src/storage.rs` | 跨平台数据目录（`KEYSEAL_DATA_DIR` 覆盖、Windows/macOS/Linux 默认路径） |
 | `src/totp.rs` | RFC 6238 TOTP、`otpauth://` URI 解析、恢复码 |

@@ -17,7 +17,7 @@ hero:
       link: /guide/browser-extension
 features:
   - title: 本地加密保险库
-    details: Argon2id 主密码派生 + XChaCha20-Poly1305 加密，原子写入与 Unix 0600 权限；不包含任何网络同步或遥测。
+    details: Argon2id 主密码派生 + XChaCha20-Poly1305 加密，原子写入与 Unix 0600 权限；支持导出 `.keyseal` 并在另一台电脑导入，不含网络同步或遥测。
   - title: 普通密码管理
     details: 网站、用户名、密码、备注、收藏、搜索与分类；一键复制、密码显示与自动清除剪贴板。
   - title: TOTP 与恢复码

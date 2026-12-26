@@ -7,7 +7,7 @@ use zeroize::Zeroizing;
 
 use crate::crypto::{
     decrypt_payload, derive_key, encrypt_new_envelope, encrypt_payload, KdfParams, VaultFile,
-    KEY_LEN, VAULT_FORMAT_VERSION,
+    CIPHER_ALGORITHM, KDF_ALGORITHM, KEY_LEN, VAULT_FORMAT_VERSION,
 };
 use crate::error::{CoreError, Result};
 use crate::model::{Vault, VAULT_SCHEMA_VERSION};
@@ -56,28 +56,7 @@ impl VaultSession {
 
     pub fn open(path: impl Into<PathBuf>, master_password: &str) -> Result<Self> {
         let path = path.into();
-        let metadata = match fs::metadata(&path) {
-            Ok(metadata) => metadata,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                return Err(CoreError::VaultNotFound(path));
-            }
-            Err(err) => return Err(CoreError::Io(err)),
-        };
-        if metadata.len() > MAX_VAULT_FILE_BYTES {
-            return Err(CoreError::CorruptVault("保险库文件异常巨大".into()));
-        }
-        let bytes = match fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                return Err(CoreError::VaultNotFound(path));
-            }
-            Err(err) => return Err(CoreError::Io(err)),
-        };
-        let file: VaultFile = serde_json::from_slice(&bytes)
-            .map_err(|err| CoreError::CorruptVault(format!("信封 JSON 无效：{err}")))?;
-        if file.format_version != VAULT_FORMAT_VERSION {
-            return Err(CoreError::UnsupportedFormat(file.format_version));
-        }
+        let file = read_vault_file(&path)?;
         let key = derive_key(master_password, &file.kdf)?;
         let vault = decrypt_payload(&file.cipher, &file.ciphertext, &key)?;
         if vault.schema_version != VAULT_SCHEMA_VERSION {
@@ -145,11 +124,35 @@ impl VaultSession {
     }
 
     /// Writes an encrypted copy of the current vault to `destination`.
-    pub fn export_encrypted_backup(&mut self, destination: &Path) -> Result<()> {
+    pub fn export_vault_file(&mut self, destination: &Path) -> Result<()> {
         self.save()?;
         let bytes = fs::read(&self.path)?;
         write_atomic(destination, &bytes)
     }
+}
+
+/// Validates that `path` is a readable Keyseal vault envelope without
+/// requesting the master password. This is used before importing a portable
+/// vault file from another device.
+pub fn validate_vault_file(path: &Path) -> Result<()> {
+    let bytes = read_vault_bytes(path)?;
+    let file = parse_vault_file(&bytes)?;
+    validate_vault_envelope(&file)
+}
+
+/// Copies an encrypted vault file to `destination` while keeping the exact
+/// encrypted bytes. The imported file can be opened with the same master
+/// password as the source vault.
+pub fn import_vault_file(source: &Path, destination: &Path) -> Result<()> {
+    if same_file_path(source, destination) {
+        return Err(CoreError::InvalidInput(
+            "源文件与目标保险库不能是同一个文件".into(),
+        ));
+    }
+    let bytes = read_vault_bytes(source)?;
+    let file = parse_vault_file(&bytes)?;
+    validate_vault_envelope(&file)?;
+    write_atomic(destination, &bytes)
 }
 
 pub fn validate_master_password(password: &str) -> Result<()> {
@@ -168,6 +171,69 @@ pub fn validate_master_password(password: &str) -> Result<()> {
 fn write_vault_file(path: &Path, file: &VaultFile) -> Result<()> {
     let bytes = serde_json::to_vec(file)?;
     write_atomic(path, &bytes)
+}
+
+fn read_vault_bytes(path: &Path) -> Result<Vec<u8>> {
+    let metadata = match fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Err(CoreError::VaultNotFound(path.to_path_buf()));
+        }
+        Err(err) => return Err(CoreError::Io(err)),
+    };
+    if metadata.len() > MAX_VAULT_FILE_BYTES {
+        return Err(CoreError::CorruptVault("保险库文件异常巨大".into()));
+    }
+    match fs::read(path) {
+        Ok(bytes) => Ok(bytes),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            Err(CoreError::VaultNotFound(path.to_path_buf()))
+        }
+        Err(err) => Err(CoreError::Io(err)),
+    }
+}
+
+fn read_vault_file(path: &Path) -> Result<VaultFile> {
+    let bytes = read_vault_bytes(path)?;
+    parse_vault_file(&bytes)
+}
+
+fn parse_vault_file(bytes: &[u8]) -> Result<VaultFile> {
+    let file: VaultFile = serde_json::from_slice(bytes)
+        .map_err(|err| CoreError::CorruptVault(format!("信封 JSON 无效：{err}")))?;
+    if file.format_version != VAULT_FORMAT_VERSION {
+        return Err(CoreError::UnsupportedFormat(file.format_version));
+    }
+    Ok(file)
+}
+
+fn validate_vault_envelope(file: &VaultFile) -> Result<()> {
+    if file.kdf.algorithm != KDF_ALGORITHM {
+        return Err(CoreError::CorruptVault(format!(
+            "不支持的密钥派生算法：{}",
+            file.kdf.algorithm
+        )));
+    }
+    if file.cipher.algorithm != CIPHER_ALGORITHM {
+        return Err(CoreError::CorruptVault(format!(
+            "不支持的加密算法：{}",
+            file.cipher.algorithm
+        )));
+    }
+    if file.ciphertext.is_empty() {
+        return Err(CoreError::CorruptVault("密文为空".into()));
+    }
+    Ok(())
+}
+
+fn same_file_path(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    matches!(
+        (fs::canonicalize(a), fs::canonicalize(b)),
+        (Ok(a), Ok(b)) if a == b
+    )
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {

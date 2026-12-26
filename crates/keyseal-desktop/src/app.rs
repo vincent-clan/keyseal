@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
@@ -9,16 +9,17 @@ use keyseal_core::model::now_unix;
 use keyseal_core::qr::encode_qr;
 use keyseal_core::storage;
 use keyseal_core::{
-    generate_recovery_codes, validate_master_password, Item, ItemKind, TotpConfig, VaultSession,
+    generate_recovery_codes, import_vault_file, validate_master_password, validate_vault_file,
+    Item, ItemKind, TotpConfig, VaultSession,
 };
 use uuid::Uuid;
 use zeroize::Zeroize;
 
 use crate::modals::{
-    add_menu_ui, confirm_delete_ui, confirm_export_ui, kind_label, login_editor_ui, note_editor_ui,
-    passkey_editor_ui, password_generator_ui, settings_ui, strength_meter, totp_editor_ui,
-    totp_qr_ui, LoginForm, Modal, ModalOutcome, NoteForm, PasskeyForm, PasswordGeneratorForm,
-    SettingsForm, TotpForm,
+    add_menu_ui, confirm_delete_ui, confirm_export_ui, confirm_import_vault_ui, kind_label,
+    login_editor_ui, note_editor_ui, passkey_editor_ui, password_generator_ui, settings_ui,
+    strength_meter, totp_editor_ui, totp_qr_ui, LoginForm, Modal, ModalOutcome, NoteForm,
+    PasskeyForm, PasswordGeneratorForm, SettingsForm, TotpForm,
 };
 use crate::theme::{self, AppPrefs, Palette};
 use crate::widgets::{
@@ -366,6 +367,65 @@ impl KeysealApp {
         }
     }
 
+    fn import_vault_dialog(&mut self) {
+        let Some(source) = rfd::FileDialog::new()
+            .set_title("导入 Keyseal 保险库")
+            .add_filter("Keyseal 保险库", &["keyseal"])
+            .pick_file()
+        else {
+            return;
+        };
+        if let Err(err) = validate_vault_file(&source) {
+            self.toast_error(format!("无法导入：{err}"));
+            return;
+        }
+        let destination = self.vault_path.clone();
+        if paths_same(&source, &destination) {
+            self.auth.clear();
+            self.auth.error = None;
+            self.auth.creating = false;
+            self.toast_info("该文件已经是当前保险库，请直接输入主密码解锁");
+            return;
+        }
+        if destination.exists() {
+            self.modal = Some(Modal::ConfirmImportVault {
+                source,
+                destination,
+            });
+        } else {
+            self.import_vault_now(source, destination);
+        }
+    }
+
+    fn import_vault_now(&mut self, source: PathBuf, destination: PathBuf) {
+        match import_vault_file(&source, &destination) {
+            Ok(()) => {
+                self.finish_import(destination);
+                self.toast_success("保险库已导入，请输入原主密码解锁");
+            }
+            Err(err) => self.toast_error(format!("导入失败：{err}")),
+        }
+    }
+
+    pub fn finish_import(&mut self, destination: PathBuf) {
+        let default_path = storage::default_vault_path();
+        self.vault_path = destination;
+        self.prefs.last_vault_path = if self.vault_path == default_path {
+            None
+        } else {
+            Some(self.vault_path.clone())
+        };
+        let _ = self.prefs.save();
+        self.session = None;
+        self.selected = None;
+        self.detail = DetailState::default();
+        self.search.clear();
+        self.auth.clear();
+        self.auth.error = None;
+        self.auth.creating = false;
+        self.last_activity = Instant::now();
+    }
+
     fn open_other_vault(&mut self) {
         let Some(path) = rfd::FileDialog::new()
             .set_title("打开 Keyseal 保险库")
@@ -613,6 +673,9 @@ impl KeysealApp {
                                     } else if link_button(ui, "打开其他保险库…", p).clicked()
                                     {
                                         self.open_other_vault();
+                                    }
+                                    if link_button(ui, "导入保险库…", p).clicked() {
+                                        self.import_vault_dialog();
                                     }
                                     if self.prefs.last_vault_path.is_some()
                                         && link_button(ui, "使用默认位置", p).clicked()
@@ -1116,6 +1179,10 @@ impl KeysealApp {
                     Modal::ConfirmExportPasskey { id, title, rp_id } => {
                         confirm_export_ui(ui, *id, title, rp_id, self, p)
                     }
+                    Modal::ConfirmImportVault {
+                        source,
+                        destination,
+                    } => confirm_import_vault_ui(ui, source, destination, self, p),
                 };
             });
         if matches!(outcome, ModalOutcome::Keep) && response.backdrop_response.clicked() {
@@ -1214,6 +1281,16 @@ fn with_vault_extension(path: PathBuf) -> PathBuf {
     } else {
         path.with_extension("keyseal")
     }
+}
+
+fn paths_same(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    matches!(
+        (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+        (Ok(a), Ok(b)) if a == b
+    )
 }
 
 fn item_accent(item: &Item, p: &Palette) -> Color32 {

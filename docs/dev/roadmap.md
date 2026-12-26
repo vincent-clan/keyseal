@@ -74,7 +74,7 @@
    - 原生 SwiftUI 界面；
    - Keychain 保存保险库密钥/主密码策略；
    - 生物识别解锁；
-   - 导入 `.keyseal` 文件；
+   - 通过「导入保险库…」导入 `.keyseal` 文件；
    - 实现 AutoFill 扩展与 Passkey Provider 扩展。
 3. **Android 原型**：
    - Jetpack Compose 界面；
@@ -82,7 +82,7 @@
    - Autofill Framework 与 Credential Manager；
    - TOTP 与 Passkey 支持。
 4. **跨设备体验**：
-   - 手动导入/导出保险库；
+  - 保险库文件导出与「导入保险库…」；
    - 如需云同步，单独设计端到端加密协议与审计，不把明文或主密码上传服务器。
 
 ## 非目标 / 当前不做

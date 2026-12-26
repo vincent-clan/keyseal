@@ -19,4 +19,4 @@ pub use model::{
 };
 pub use passkey::{PasskeyAssertion, PasskeyAttestation, PasskeyData, ALG_ES256};
 pub use totp::{generate_recovery_codes, TotpAlgorithm, TotpCode, TotpConfig};
-pub use vault::{validate_master_password, VaultSession};
+pub use vault::{import_vault_file, validate_master_password, validate_vault_file, VaultSession};

@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::{Path, PathBuf};
 
 use eframe::egui::{
     self, Align, Color32, ComboBox, Context, Frame, Key, Layout, Margin, RichText, ScrollArea,
@@ -7,7 +8,8 @@ use eframe::egui::{
 use keyseal_core::generator::{generate_password, PasswordOptions};
 use keyseal_core::qr::{totp_from_qr_image, totp_from_qr_rgba, QrMatrix};
 use keyseal_core::{
-    generate_recovery_codes, Item, ItemKind, PasskeyData, TotpAlgorithm, TotpConfig,
+    generate_recovery_codes, import_vault_file, Item, ItemKind, PasskeyData, TotpAlgorithm,
+    TotpConfig,
 };
 use uuid::Uuid;
 use zeroize::Zeroize;
@@ -43,6 +45,10 @@ pub enum Modal {
         title: String,
         rp_id: String,
     },
+    ConfirmImportVault {
+        source: PathBuf,
+        destination: PathBuf,
+    },
 }
 
 pub enum ModalOutcome {
@@ -64,6 +70,7 @@ impl Modal {
             Self::Settings(_) => "modal-settings",
             Self::ConfirmDelete { .. } => "modal-confirm-delete",
             Self::ConfirmExportPasskey { .. } => "modal-confirm-export",
+            Self::ConfirmImportVault { .. } => "modal-confirm-import-vault",
         })
     }
 
@@ -1548,11 +1555,11 @@ pub fn settings_ui(
                         );
                     }
                     ui.add_space(4.0);
-                    if button(ui, "导出加密备份…", p, ButtonKind::Secondary).clicked() {
-                        export_backup_dialog(app, form);
+                    if button(ui, "导出保险库文件…", p, ButtonKind::Secondary).clicked() {
+                        export_vault_dialog(app, form);
                     }
                     ui.label(
-                        RichText::new("备份文件仍由当前主密码加密，可复制到安全位置保存。")
+                        RichText::new("导出的文件仍由当前主密码加密，可在另一台电脑的解锁界面通过「导入保险库…」使用相同主密码解锁。")
                             .size(11.5)
                             .color(p.text_secondary),
                     );
@@ -1620,12 +1627,12 @@ fn clipboard_label(seconds: u32) -> String {
     }
 }
 
-fn export_backup_dialog(app: &mut KeysealApp, form: &mut SettingsForm) {
+fn export_vault_dialog(app: &mut KeysealApp, form: &mut SettingsForm) {
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M");
     let Some(destination) = rfd::FileDialog::new()
-        .set_title("导出加密备份")
-        .set_file_name(format!("keyseal-backup-{stamp}.keyseal"))
-        .add_filter("Keyseal 保险库备份", &["keyseal"])
+        .set_title("导出保险库文件")
+        .set_file_name(format!("keyseal-{stamp}.keyseal"))
+        .add_filter("Keyseal 保险库", &["keyseal"])
         .save_file()
     else {
         return;
@@ -1634,9 +1641,9 @@ fn export_backup_dialog(app: &mut KeysealApp, form: &mut SettingsForm) {
         form.error = Some("保险库尚未解锁".into());
         return;
     };
-    match session.export_encrypted_backup(&destination) {
+    match session.export_vault_file(&destination) {
         Ok(()) => {
-            app.toast_success("已导出加密备份");
+            app.toast_success("已导出保险库文件，可在其他电脑导入并用相同主密码解锁");
             form.error = None;
         }
         Err(err) => form.error = Some(format!("导出失败：{err}")),
@@ -1736,6 +1743,73 @@ pub fn confirm_delete_ui(
             app.toast_success("已删除项目");
             outcome = ModalOutcome::Close;
         }
+    }
+    outcome
+}
+
+pub fn confirm_import_vault_ui(
+    ui: &mut Ui,
+    source: &Path,
+    destination: &Path,
+    app: &mut KeysealApp,
+    p: &Palette,
+) -> ModalOutcome {
+    ui.set_width(500.0);
+    let mut outcome = ModalOutcome::Keep;
+    let source_name = source
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("所选文件");
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), Sense::hover());
+        paint_badge(ui.painter(), rect, Icon::Warning, p.warning);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.label(
+                RichText::new("导入保险库？")
+                    .size(18.0)
+                    .strong()
+                    .color(p.text),
+            );
+            ui.label(
+                RichText::new(source_name)
+                    .size(12.5)
+                    .color(p.text_secondary),
+            );
+        });
+    });
+    ui.add_space(4.0);
+    ui.label(
+        RichText::new(
+            "当前保险库位置已存在文件，导入会覆盖它。原保险库不会被自动备份，请先确认已经导出过备份。",
+        )
+        .size(12.5)
+        .color(p.text_secondary),
+    );
+    ui.add_space(4.0);
+    ui.label(
+        RichText::new(format!("来源：{}", source.display()))
+            .size(11.5)
+            .color(p.text_tertiary),
+    );
+    ui.label(
+        RichText::new(format!("目标：{}", destination.display()))
+            .size(11.5)
+            .color(p.text_tertiary),
+    );
+    let (cancel, confirm) = footer_buttons(ui, "取消", "覆盖并导入", ButtonKind::Danger, p);
+    if cancel {
+        outcome = ModalOutcome::Close;
+    }
+    if confirm {
+        match import_vault_file(source, destination) {
+            Ok(()) => {
+                app.finish_import(destination.to_path_buf());
+                app.toast_success("保险库已导入，请输入原主密码解锁");
+            }
+            Err(err) => app.toast_error(format!("导入失败：{err}")),
+        }
+        outcome = ModalOutcome::Close;
     }
     outcome
 }
