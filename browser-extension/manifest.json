@@ -1,35 +1,58 @@
 {
   "manifest_version": 3,
-  "name": "Keyseal 密码与通行密钥",
+  "name": "__MSG_extName__",
   "short_name": "Keyseal",
   "version": "0.2.0",
-  "description": "由本地 Keyseal 加密保险库填充密码、验证码，并接管网页 Passkey 注册与登录。凭据不经过网络。",
+  "description": "__MSG_extDesc__",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvYFe3JdDAD7cCFn2vUnDq7lI0RYrMrOTFvK9El0BjHbdcIVmhdjOrcApu79tCk7e/RaMEGXoldHByzAzyCd42zgjD9kFCHuPMMZi4SBvDnoMtnyhShyHRQAF+pJgYOVMYsgU19ms7WOIb7b6qJSmBeXv5Ucur1D1FkEkYvbnM7DkgVKBUx6gpHlojCyYB9YlXuU1PJ+vZJ06ySTHh5DpfzdlBPM2Gh1euVCoR1h9fZglf7/M1LnGIMaWN28cw2DO1PuVBW57/JTEOcxtVYZE3hI63m1mvwfNKYkW8dTXvkTt1sTsQNOCHCI8wd+VATjh0wGoumms0/RWBkTfFqV+5wIDAQAB",
-  "permissions": ["nativeMessaging", "scripting"],
-  "host_permissions": ["http://*/*", "https://*/*"],
+  "permissions": [
+    "nativeMessaging",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
   "background": {
     "service_worker": "background.js"
   },
   "content_scripts": [
     {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["page.js"],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "page.js"
+      ],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["bridge.js"],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "i18n.js",
+        "bridge.js"
+      ],
       "run_at": "document_start"
     },
     {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["content.js"],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "i18n.js",
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
   "action": {
-    "default_title": "Keyseal 密码填充",
+    "default_title": "__MSG_actionTitle__",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -43,5 +66,6 @@
     "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
-  }
+  },
+  "default_locale": "en"
 }

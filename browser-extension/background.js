@@ -3,6 +3,9 @@
 // never writes secrets to disk. When the browser closes, the port closes and
 // the session is dropped.
 
+importScripts("i18n.js");
+const T = (zh, ...args) => globalThis.KeysealI18n.t(zh, ...args);
+
 const HOST_NAME = "com.keyseal.native";
 
 // Content scripts may only reach the methods needed for page-level autofill.
@@ -36,7 +39,7 @@ function ensurePort() {
     port = null;
     throw {
       code: "native_unavailable",
-      message: "无法启动 Keyseal 本地桥接：" + (err && err.message ? err.message : "未知错误"),
+      message: T("无法启动 Keyseal 本地桥接：") + (err && err.message ? err.message : T("未知错误")),
     };
   }
   port.onMessage.addListener((message) => {
@@ -47,7 +50,7 @@ function ensurePort() {
     if (message.ok) {
       waiter.resolve(message.result ?? null);
     } else {
-      waiter.reject(message.error ?? { code: "native_error", message: "本地桥接返回错误" });
+      waiter.reject(message.error ?? { code: "native_error", message: T("本地桥接返回错误") });
     }
   });
   port.onDisconnect.addListener(() => {
@@ -55,7 +58,7 @@ function ensurePort() {
     port = null;
     rejectAll(
       "native_unavailable",
-      "Keyseal 本地桥接已断开" + (lastError && lastError.message ? "：" + lastError.message : "")
+      T("Keyseal 本地桥接已断开") + (lastError && lastError.message ? "：" + lastError.message : "")
     );
   });
   return port;
@@ -76,7 +79,7 @@ function sendNative(method, params) {
       activePort.postMessage({ id, method, params: params ?? {} });
     } catch (err) {
       pending.delete(id);
-      reject({ code: "native_unavailable", message: "发送到本地桥接失败" });
+      reject({ code: "native_unavailable", message: T("发送到本地桥接失败") });
     }
   });
 }
@@ -103,7 +106,7 @@ function rpAllowedForUrl(rawUrl, rpId) {
 
 function guardSender(method, params, sender) {
   if (!sender || sender.id !== chrome.runtime.id) {
-    return { code: "forbidden", message: "来源不是 Keyseal 扩展" };
+    return { code: "forbidden", message: T("来源不是 Keyseal 扩展") };
   }
   if (!sender.tab) return null;
   const extensionOrigin = chrome.runtime.getURL("");
@@ -111,7 +114,7 @@ function guardSender(method, params, sender) {
     return null;
   }
   if (!CONTENT_METHODS.has(method)) {
-    return { code: "forbidden", message: "内容脚本不能调用该方法" };
+    return { code: "forbidden", message: T("内容脚本不能调用该方法") };
   }
   const pageUrl = sender.url || (sender.tab && sender.tab.url) || "";
   if (
@@ -120,12 +123,12 @@ function guardSender(method, params, sender) {
     method === "passkey_assert"
   ) {
     if (!rpAllowedForUrl(pageUrl, params && params.rp_id)) {
-      return { code: "forbidden", message: "通行密钥请求的网站与当前页面不匹配" };
+      return { code: "forbidden", message: T("通行密钥请求的网站与当前页面不匹配") };
     }
   }
   if (method === "otp_available" || method === "totp_for_url") {
     if (!pageHost(pageUrl)) {
-      return { code: "forbidden", message: "当前页面不是网页" };
+      return { code: "forbidden", message: T("当前页面不是网页") };
     }
     params = { ...(params || {}), url: pageUrl };
   }

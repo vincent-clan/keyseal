@@ -1,0 +1,5 @@
+{
+  "extName": { "message": "Keyseal 密码与通行密钥" },
+  "extDesc": { "message": "由本地 Keyseal 加密保险库填充密码、验证码，并接管网页 Passkey 注册与登录。凭据不经过网络。" },
+  "actionTitle": { "message": "Keyseal 密码填充" }
+}

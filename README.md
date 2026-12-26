@@ -10,13 +10,13 @@ A cross-platform local password manager built with Rust + egui, inspired by Appl
 
 | Lock screen | Main window (passwords, TOTP, passkeys, secure notes) |
 | --- | --- |
-| ![Lock screen](docs/screenshots/lock-dark.png) | ![Main window](docs/screenshots/main-dark.png) |
+| ![Lock screen](docs/screenshots/en/lock-dark.png) | ![Main window](docs/screenshots/en/main-dark.png) |
 
 Browser autofill (Windows: Chrome / Edge / Chromium; macOS: Chrome / Edge / Brave / Chromium + native host): password fill, live TOTP codes and the web passkey overlay.
 
 | Extension popup (passwords + live TOTP) | Web passkey picker overlay |
 | --- | --- |
-| ![Browser autofill](docs/screenshots/browser-autofill.png) | ![Passkey overlay](docs/screenshots/passkey-overlay.png) |
+| ![Browser autofill](docs/screenshots/en/browser-autofill.png) | ![Passkey overlay](docs/screenshots/en/passkey-overlay.png) |
 
 ## Features
 
@@ -164,8 +164,19 @@ In the credential window, choose the Keyseal tile → enter the master password 
 - The master password derives a 256-bit key via **Argon2id** (19 MiB, 2 iterations, 1 lane, 16-byte random salt); data is encrypted with **XChaCha20-Poly1305** (24-byte random nonce).
 - Atomic writes (temp file + `sync_all` + replace), `0600` permissions on Unix; wrong master password and tampered ciphertext fail uniformly.
 - Derived keys use `Zeroizing`; wiped on lock/exit; clipboard auto-clear (only if the clipboard still holds the copied value); idle auto-lock.
-- No network requests or cloud sync; the browser extension only talks to the local `com.keyseal.native` process.
+- No cloud sync, telemetry or background networking; the browser extension only talks to the local `com.keyseal.native` process. The only optional network request is **Settings → Software update → Check for updates**, which queries the GitHub Releases API and never uploads vault data or the master password.
 - App name and identifiers were renamed: data directory, environment variables and vault extensions are all Keyseal (old `Passwords` data is not migrated automatically).
+- Borderless custom window chrome with minimize, maximize/restore and close buttons (drag the title bar to move, double-click it to toggle maximize).
+
+### Software updates
+- Built-in update check against GitHub Releases; no separate update server and no automatic download/install.
+- **Stable** channel (default) only considers plain release tags such as `v0.2.0`; **Beta** also considers pre-releases whose tag contains `alpha` or `beta` (draft releases are always ignored).
+- Open **Settings → Software update**, pick the channel, click **Check for updates**; results show the new version, release name, publish time, notes excerpt and a link to the GitHub Release page.
+- Because `vincent-clan/keyseal` is private, set `KEYSEAL_GITHUB_TOKEN` (a token with `Contents: Read`) before launching the app. The token is read from the environment only and never stored in the vault or `config.json`. A public repository needs no token.
+- Version comparison follows SemVer precedence and is covered by unit tests in `crates/keyseal-desktop/src/update.rs`.
+
+### Interface language
+- **Settings → Appearance → Language** switches between 简体中文 and English; saved to `config.json` (`language`). The browser extension follows the browser UI language (`_locales/en`, `_locales/zh_CN`). English screenshots in this README were captured from the English UI.
 
 ### Typical clipboard QR workflow
 1. Take a screenshot containing the QR code.
@@ -296,6 +307,9 @@ cargo build -p keyseal-desktop -p keyseal-native-host
 ```
 keyseal/
 ├── Cargo.toml                            # Cargo workspace
+├── .github/workflows/
+│   ├── release-stable.yml                # Tag vX.Y.Z → GitHub Release (stable)
+│   └── release-prerelease.yml            # Tag containing alpha/beta → GitHub Pre-release
 ├── assets/
 │   ├── demo/totp-demo.png                # Public test QR code (do not use for real accounts)
 │   └── fonts/NotoSansSC-Regular.otf + OFL.txt
@@ -309,11 +323,13 @@ keyseal/
 │   │   ├── src/passkey.rs                # ES256 passkeys, COSE/SPKI, attestation, assertion signing, import/export
 │   │   ├── src/generator.rs              # Strong password generator
 │   │   └── src/storage.rs                # Cross-platform data directory (Keyseal)
-│   ├── keyseal-desktop/                  # egui / eframe desktop client
+│   ├── keyseal-desktop/                  # egui / eframe desktop client (i18n, update check, custom title bar)
 │   ├── keyseal-native-host/              # Chrome/Edge native messaging host (find/get/totp/passkey_*)
 │   ├── keyseal-win-provider/             # Windows Credential Provider COM DLL (CredUI)
 │   └── keyseal-cred-demo/                # Credential UI acceptance helper
 ├── browser-extension/                    # Manifest V3 extension (Chrome / Edge / Brave / Chromium)
+│   ├── i18n.js                           # zh/en strings (follows browser language)
+│   ├── _locales/                         # Extension name/description locales
 │   ├── page.js                           # Page main world: intercept WebAuthn create/get
 │   ├── bridge.js                         # Isolated world: Keyseal dialog, unlock/select/confirm, native host calls
 │   ├── content.js                        # Isolated world: password/OTP fill and TOTP chip

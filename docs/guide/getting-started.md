@@ -2,13 +2,13 @@
 
 Keyseal（钥印）是一个用 **Rust + egui** 编写的本地密码管理器，交互参考 Apple「密码」App：
 
-- 本地加密保险库，不联网、不包含云同步；
+- 本地加密保险库，不包含云同步；更新检测仅按需请求 GitHub Releases API（见 [软件更新](/guide/updates)）；
 - 管理普通密码、TOTP 验证码与恢复码、Passkey 通行密钥、安全笔记；
 - 内置密码生成器；
 - 通过 **Manifest V3 浏览器扩展 + Rust Native Messaging 本机桥接**，在 Chrome / Edge / Brave / Chromium 中自动填充密码、TOTP 验证码和 Passkey；
 - 桌面端面向 Windows、macOS、Linux；浏览器自动填充支持 Windows（Chrome / Edge / Chromium）与 macOS（Chrome / Edge / Brave / Chromium）。
 
-> 当前版本：`0.1.0`。仓库为私有仓库：<https://github.com/vincent-clan/keyseal>。
+> 当前版本：`0.1.0`（发布时以 Git tag 注入版本号）。仓库为私有仓库：<https://github.com/vincent-clan/keyseal>。
 
 ## 功能一览
 
@@ -19,6 +19,8 @@ Keyseal（钥印）是一个用 **Rust + egui** 编写的本地密码管理器�
 | 恢复码 | 保存网站提供的恢复码；生成 10 个离线备用恢复码；显示/隐藏、逐条复制、复制全部 |
 | Passkey | 生成真实 ES256（P-256）WebAuthn 凭据；保存 credential ID、user handle、COSE 公钥、签名计数器、发现/备份属性；编辑、导出 `.passkey.json`、导入校验；浏览器 WebAuthn 注册与登录 |
 | 保险库文件 | 设置中导出完整加密 `.keyseal` 文件；在另一台电脑的解锁界面「导入保险库…」，输入相同主密码即可直接使用 |
+| 软件更新 | 设置中可选「稳定版 / 测试版」通道并从 GitHub Releases 检查新版本（私有仓库可配 `KEYSEAL_GITHUB_TOKEN`）；不自动下载或安装 |
+| 界面语言 | 设置中可在简体中文与 English 之间切换，浏览器扩展跟随浏览器语言 |
 | 安全笔记 | 纯文本加密笔记，支持收藏、搜索、编辑与删除 |
 | 密码生成器 | 长度 8–64（核心库支持 8–128）；小写、大写、数字、符号可组合；保证每个启用类别至少出现一个字符；随机打乱顺序 |
 | 浏览器自动填充 | 密码填充；TOTP 实时验证码、弹窗按钮、页面 OTP 浮标与分格输入；Passkey 注册/登录弹窗；`rpId` 校验与 closed shadow root |

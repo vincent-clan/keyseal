@@ -27,6 +27,7 @@ cargo build --release -p keyseal-win-provider
 | `keyseal-core` | 26 个：Argon2 参数/密钥派生、保险库创建/解锁/往返、篡改检测、改密、RFC 6238 TOTP、二维码、Passkey（生成、注册证明、SPKI、断言验签、导入导出）、生成器 |
 | `keyseal-native-host` | 7 个：URL 匹配边界、协议端到端（status/unlock/find/get/lock、错误密码、热刷新、TOTP、TOTP-only 条目、Passkey 注册与断言/签名计数） |
 | `keyseal-win-provider` | 3 个单元测试 + 1 个真实 DLL COM 集成测试（仅 Windows） |
+| `keyseal-desktop` | 更新检测版本解析/语义化版本比较、稳定版/测试版通道筛选、草稿忽略（6 个，`cargo test -p keyseal-desktop`） |
 
 ## 测试数据隔离
 
@@ -48,6 +49,13 @@ Native host 也可以直接用 `KEYSEAL_VAULT_PATH` 指定测试保险库文件�
 - 本地验收页通过 `python3 -m http.server 8123 --bind 127.0.0.1 --directory packaging/macos` 启动；
 - 测试地址建议使用 `http://localhost:8123/acceptance-test.html`，条目网站填 `http://localhost:8123`，Passkey `rp_id` 填 `localhost`；
 - E2E 结束后关闭测试进程、清理临时 profile、临时保险库与临时 manifest，避免影响正式环境。
+
+## 发布前检查
+
+- `cargo test -p keyseal-desktop`：更新检测版本比较与通道筛选；
+- `git tag vX.Y.Z` / `vX.Y.Z-beta.N` 后确认对应 GitHub Actions workflow 成功；
+- 私有仓库下用 `KEYSEAL_GITHUB_TOKEN` 验证客户端更新检测；
+- 中英文界面截图分别验证（英文截图供 `README.md` 使用）。
 
 ## macOS 专项验证
 

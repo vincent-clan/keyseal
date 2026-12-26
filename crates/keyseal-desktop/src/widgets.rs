@@ -248,7 +248,7 @@ pub fn search_field(ui: &mut Ui, value: &mut String, p: &Palette) -> Response {
                 );
                 ui.add(
                     TextEdit::singleline(value)
-                        .hint_text(RichText::new("搜索").color(p.text_tertiary))
+                        .hint_text(RichText::new(crate::i18n::tr("搜索")).color(p.text_tertiary))
                         .frame(Frame::NONE)
                         .desired_width(f32::INFINITY)
                         .text_color(p.text),
@@ -304,7 +304,11 @@ pub fn error_banner(ui: &mut Ui, message: &str, p: &Palette) {
         .inner_margin(Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.set_width((ui.available_width() - 20.0).max(20.0));
-            ui.label(RichText::new(message).size(12.5).color(p.danger));
+            ui.label(
+                RichText::new(crate::i18n::tr_owned(message.to_string()))
+                    .size(12.5)
+                    .color(p.danger),
+            );
         });
 }
 

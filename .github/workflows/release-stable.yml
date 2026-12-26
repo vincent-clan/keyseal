@@ -1,0 +1,153 @@
+name: Stable Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  classify:
+    name: Classify tag
+    runs-on: ubuntu-latest
+    outputs:
+      is_stable: ${{ steps.tag.outputs.is_stable }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - name: Check tag is a pure release version
+        id: tag
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            version="${tag#v}"
+            echo "is_stable=true" >> "$GITHUB_OUTPUT"
+            echo "version=${version}" >> "$GITHUB_OUTPUT"
+            echo "Stable release tag: ${tag} (version ${version})"
+          else
+            echo "is_stable=false" >> "$GITHUB_OUTPUT"
+            echo "Tag '${tag}' is not a pure release version; skipping Stable Release."
+          fi
+
+  build:
+    name: Build ${{ matrix.label }}
+    needs: classify
+    if: needs.classify.outputs.is_stable == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows x64
+            artifact: keyseal-${{ needs.classify.outputs.version }}-windows-x64.zip
+          - os: macos-latest
+            label: macOS arm64
+            artifact: keyseal-${{ needs.classify.outputs.version }}-macos-arm64.tar.gz
+          - os: ubuntu-latest
+            label: Linux x64
+            artifact: keyseal-${{ needs.classify.outputs.version }}-linux-x64.tar.gz
+    runs-on: ${{ matrix.os }}
+    env:
+      KEYSEAL_BUILD_VERSION: ${{ needs.classify.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify Cargo version matches tag
+        shell: bash
+        run: |
+          cargo_version="$(grep -m1 '^version = ' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
+          if [ "${cargo_version}" != "${{ needs.classify.outputs.version }}" ]; then
+            echo "::error::Tag version (${{ needs.classify.outputs.version }}) does not match workspace Cargo.toml version (${cargo_version}). Bump the version before tagging."
+            exit 1
+          fi
+
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev \
+            libxcb-xfixes0-dev libxrandr-dev libxi-dev libxcursor-dev libgtk-3-dev libudev-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build desktop, native host and Windows Credential Provider
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cargo build --release -p keyseal-desktop -p keyseal-native-host -p keyseal-win-provider
+          else
+            cargo build --release -p keyseal-desktop -p keyseal-native-host
+          fi
+
+      - name: Package release
+        id: package
+        shell: bash
+        run: |
+          version="${{ needs.classify.outputs.version }}"
+          stage_linux="keyseal-${version}-linux-x64"
+          stage_macos="keyseal-${version}-macos-arm64"
+          stage_windows="keyseal-${version}-windows-x64"
+          mkdir -p dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            stage="dist/${stage_windows}"
+            mkdir -p "$stage/packaging/windows" "$stage/browser-extension" "$stage/target/release"
+            cp target/release/keyseal.exe target/release/keyseal-native-host.exe target/release/keyseal_win_provider.dll "$stage/target/release/"
+            cp packaging/windows/*.ps1 "$stage/packaging/windows/"
+            cp -r browser-extension/. "$stage/browser-extension/"
+            cp README.md README.zh-CN.md LICENSE "$stage/"
+            (cd dist && 7z a -tzip "${stage_windows}.zip" "$stage_windows")
+            echo "artifact=${stage_windows}.zip" >> "$GITHUB_OUTPUT"
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            stage="dist/${stage_macos}"
+            mkdir -p "$stage/packaging/macos" "$stage/browser-extension" "$stage/target/release"
+            cp target/release/keyseal target/release/keyseal-native-host "$stage/target/release/"
+            cp packaging/macos/* "$stage/packaging/macos/"
+            chmod +x "$stage/packaging/macos/install-native-host.sh" "$stage/packaging/macos/uninstall-native-host.sh"
+            cp -r browser-extension/. "$stage/browser-extension/"
+            cp README.md README.zh-CN.md LICENSE "$stage/"
+            tar -C dist -czf "dist/${stage_macos}.tar.gz" "$stage_macos"
+            echo "artifact=${stage_macos}.tar.gz" >> "$GITHUB_OUTPUT"
+          else
+            stage="dist/${stage_linux}"
+            mkdir -p "$stage/browser-extension" "$stage/target/release"
+            cp target/release/keyseal target/release/keyseal-native-host "$stage/target/release/"
+            cp -r browser-extension/. "$stage/browser-extension/"
+            cp README.md README.zh-CN.md LICENSE "$stage/"
+            tar -C dist -czf "dist/${stage_linux}.tar.gz" "$stage_linux"
+            echo "artifact=${stage_linux}.tar.gz" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: dist/${{ steps.package.outputs.artifact }}
+          if-no-files-found: error
+
+  release:
+    name: Publish stable release
+    needs: [classify, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download archives
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Keyseal ${{ needs.classify.outputs.version }}
+          prerelease: false
+          generate_release_notes: true
+          files: dist/*

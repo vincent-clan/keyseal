@@ -6,6 +6,8 @@
   if (globalThis.__keysealContentInstalled) return;
   globalThis.__keysealContentInstalled = true;
 
+  const T = (zh, ...args) => globalThis.KeysealI18n.t(zh, ...args);
+
   const USERNAME_RE = /(user|email|e-mail|login|account|phone|mobile|账号|用户名|邮箱|手机)/i;
   const OTP_RE =
     /(one[-_ ]?time|otp|totp|2fa|mfa|two[-_ ]?factor|verification[-_ ]?code|verify[-_ ]?code|auth[-_ ]?code|security[-_ ]?code|短信验证码|验证码|动态码|安全码|校验码|认证码)/i;
@@ -158,9 +160,9 @@
 
   function fillOtp(code) {
     const fields = findOtpFields(document);
-    if (fields.length === 0) return { ok: false, reason: "当前页面没有找到验证码输入框" };
+    if (fields.length === 0) return { ok: false, reason: T("当前页面没有找到验证码输入框") };
     const digits = String(code || "").replace(/\s+/g, "");
-    if (!digits) return { ok: false, reason: "验证码为空" };
+    if (!digits) return { ok: false, reason: T("验证码为空") };
     if (fields.length === 1) {
       setValue(fields[0], digits);
       fields[0].focus();
@@ -180,14 +182,14 @@
     if (message.otpOnly) {
       return fillOtp(message.otpCode || totpCode);
     }
-    if (window.top !== window) return { ok: false, reason: "只能在顶层页面填充" };
+    if (window.top !== window) return { ok: false, reason: T("只能在顶层页面填充") };
 
     const fields = findPasswordFields(document);
     if (fields.length === 0) {
       if (totpCode || message.otpCode) {
         return fillOtp(message.otpCode || totpCode);
       }
-      return { ok: false, reason: "当前页面没有找到密码输入框" };
+      return { ok: false, reason: T("当前页面没有找到密码输入框") };
     }
     const passwordField = fields[0];
     const usernameField = pickUsernameField(passwordField, document);
@@ -212,7 +214,7 @@
     }
     return {
       ok: filledPassword || filledUsername || filledOtp,
-      reason: filledPassword || filledUsername || filledOtp ? undefined : "没有可填充的内容",
+      reason: filledPassword || filledUsername || filledOtp ? undefined : T("没有可填充的内容"),
       filledUsername,
       filledPassword,
       filledOtp,
@@ -228,7 +230,7 @@
     } catch (err) {
       sendResponse({
         ok: false,
-        reason: "填充失败：" + (err && err.message ? err.message : "未知错误"),
+        reason: T("填充失败：") + (err && err.message ? err.message : T("未知错误")),
       });
     }
     return false;
@@ -247,22 +249,22 @@
             if (chrome.runtime.lastError) {
               reject({
                 code: "native_unavailable",
-                message: chrome.runtime.lastError.message || "无法连接本地桥接",
+                message: chrome.runtime.lastError.message || T("无法连接本地桥接"),
               });
               return;
             }
             if (!response) {
-              reject({ code: "native_unavailable", message: "本地桥接没有响应" });
+              reject({ code: "native_unavailable", message: T("本地桥接没有响应") });
               return;
             }
             if (response.ok) resolve(response.result);
-            else reject(response.error || { code: "native_error", message: "本地桥接返回错误" });
+            else reject(response.error || { code: "native_error", message: T("本地桥接返回错误") });
           }
         );
       } catch (err) {
         reject({
           code: "native_unavailable",
-          message: err && err.message ? err.message : "扩展上下文不可用",
+          message: err && err.message ? err.message : T("扩展上下文不可用"),
         });
       }
     });
@@ -337,10 +339,10 @@
       <div class="wrap">
         <div class="mark">K</div>
         <div class="text">
-          <span id="title">Keyseal 验证码</span>
+          <span id="title">${T("Keyseal 验证码")}</span>
           <span id="sub" class="sub"></span>
         </div>
-        <button id="fill" type="button">填充验证码</button>
+        <button id="fill" type="button">${T("填充验证码")}</button>
       </div>
     `;
     const fill = chipRoot.getElementById("fill");
@@ -355,26 +357,26 @@
   function showChip(title) {
     ensureChip();
     if (!chipBusy) {
-      setChipState("填充验证码", title || "当前网站", false);
+      setChipState(T("填充验证码"), title || T("当前网站"), false);
     }
   }
 
   async function fillCurrentOtp() {
     if (chipBusy) return;
     chipBusy = true;
-    setChipState("读取中…", "正在计算验证码", true);
+    setChipState(T("读取中…"), T("正在计算验证码"), true);
     try {
       const result = await sendNative("totp_for_url", { url: location.href });
       const filled = fillOtp(result.code);
       if (!filled.ok) {
-        setChipState("填充失败", filled.reason || "未找到验证码输入框", false);
+        setChipState(T("填充失败"), filled.reason || T("未找到验证码输入框"), false);
         setTimeout(() => {
           chipBusy = false;
           void refreshChip();
         }, 1800);
         return;
       }
-      setChipState("已填充验证码", result.pretty || "", true);
+      setChipState(T("已填充验证码"), result.pretty || "", true);
       suppressUntil = Date.now() + 2500;
       chipBusy = false;
       setTimeout(() => {
@@ -382,7 +384,7 @@
       }, 2200);
     } catch (err) {
       chipBusy = false;
-      setChipState("填充失败", (err && err.message) || "请先解锁 Keyseal", false);
+      setChipState(T("填充失败"), (err && err.message) || T("请先解锁 Keyseal"), false);
       setTimeout(() => void refreshChip(), 2200);
     }
   }
@@ -399,7 +401,7 @@
     try {
       const result = await sendNative("otp_available", { url: location.href });
       if (result && result.available) {
-        showChip(result.title || result.issuer || "当前网站");
+        showChip(result.title || result.issuer || T("当前网站"));
       } else {
         removeChip();
       }

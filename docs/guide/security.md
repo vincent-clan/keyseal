@@ -5,7 +5,7 @@
 Keyseal 的目标是提供一个**本地优先、离线可用**的密码与 Passkey 保险库：
 
 - 保险库文件被复制或离线窃取时，没有主密码无法解密；
-- 不包含网络请求、遥测或云同步；
+- 不包含遥测、云同步或后台联网；仅在用户点击「检查更新」时请求 GitHub Releases API；
 - 敏感数据在内存中尽量清零，锁定时释放会话；
 - 浏览器扩展和本机桥接之间只通过本机管道通信；
 - 用户明确确认后才读取并填充对应条目的密码、验证码或 Passkey。
@@ -51,7 +51,7 @@ Keyseal 的目标是提供一个**本地优先、离线可用**的密码与 Pass
 - `rpId` 在内容脚本与后台按当前页面域名/发送者 URL 双重校验，拒绝 `evil.example` 等不匹配域名；
 - Passkey 弹窗位于 closed shadow root，页面脚本无法读取主密码输入；
 - 日志不记录主密码、密码、TOTP 密钥或恢复码；
-- 扩展和 native host 不发起任何网络请求；
+- 扩展和 native host 不发起任何网络请求；更新检测由桌面端按用户操作发起；
 - 站点匹配严格处理域名边界，拒绝 `evilgithub.com`、`github.com.evil.test` 等绕过；
 - 仅处理 http/https 顶层页面，不处理 iframe；
 - native host 检测保险库 mtime，桌面端修改后会重新解密；主密码变更后强制重新解锁。
@@ -88,7 +88,7 @@ Keyseal 无法防御：
 ## 隐私
 
 - 不包含账号系统、遥测、崩溃上报或云同步；
-- 桌面端不发起任何网络请求；
+- 桌面端默认不发起任何网络请求；仅「设置 → 软件更新 → 检查更新」会访问 `https://api.github.com/repos/vincent-clan/keyseal/releases`，不携带保险库或主密码；私有仓库可选从环境变量 `KEYSEAL_GITHUB_TOKEN` 读取只读 Token，不写入磁盘；
 - 浏览器扩展只通过 Native Messaging 与本机进程通信；
 - 二维码识别、TOTP 计算、Passkey 生成与签名全部在本地完成；
 - 项目依赖的第三方 Rust crate 与许可证见根目录 README。

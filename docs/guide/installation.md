@@ -179,6 +179,8 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\install-credential-pr
 
 ### 更新
 
+优先使用 GitHub Release 下载新版压缩包（详见 [软件更新](/guide/updates)），或从源码更新：
+
 ```bash
 git pull origin main
 cargo build --release -p keyseal-desktop

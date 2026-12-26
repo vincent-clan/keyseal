@@ -31,9 +31,9 @@ impl ThemePref {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::System => "跟随系统",
-            Self::Light => "浅色",
-            Self::Dark => "深色",
+            Self::System => crate::i18n::tr("跟随系统"),
+            Self::Light => crate::i18n::tr("浅色"),
+            Self::Dark => crate::i18n::tr("深色"),
         }
     }
 }
@@ -43,13 +43,36 @@ pub struct AppPrefs {
     #[serde(default)]
     pub theme: ThemePref,
     #[serde(default)]
+    pub language: crate::i18n::LanguagePref,
+    #[serde(default)]
+    pub update_channel: UpdateChannel,
+    #[serde(default)]
     pub last_vault_path: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    #[default]
+    Stable,
+    Beta,
+}
+
+impl UpdateChannel {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Stable => crate::i18n::tr("稳定版"),
+            Self::Beta => crate::i18n::tr("测试版"),
+        }
+    }
 }
 
 impl Default for AppPrefs {
     fn default() -> Self {
         Self {
             theme: ThemePref::System,
+            language: crate::i18n::LanguagePref::Zh,
+            update_channel: UpdateChannel::Stable,
             last_vault_path: None,
         }
     }

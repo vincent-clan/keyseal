@@ -97,7 +97,7 @@ docs/
 ## 图片
 
 - 文档站图片放在 `docs/public/screenshots/`，Markdown 中用 `/screenshots/文件名.png` 引用；
-- 根目录 `README.md` / `README.zh-CN.md` 使用 `docs/screenshots/`，更新截图时两处保持一致；
+- 根目录 `README.md` 使用 `docs/screenshots/en/`（英文界面截图），`README.zh-CN.md` 使用 `docs/screenshots/`（中文界面截图）；
 - 不要在图片中包含真实账号、密码、主密码、TOTP 密钥、恢复码或 Passkey 私钥。
 
 ## 写作约定

@@ -1,0 +1,5 @@
+{
+  "extName": { "message": "Keyseal Passwords & Passkeys" },
+  "extDesc": { "message": "Fill passwords and verification codes from your local encrypted Keyseal vault and handle web passkey registration and sign-in. Credentials never leave this device." },
+  "actionTitle": { "message": "Keyseal password fill" }
+}

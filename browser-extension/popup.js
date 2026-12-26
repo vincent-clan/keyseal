@@ -1,3 +1,5 @@
+const T = (zh, ...args) => globalThis.KeysealI18n.t(zh, ...args);
+
 const $ = (id) => document.getElementById(id);
 
 const state = {
@@ -38,9 +40,35 @@ function showUnlock(message) {
   $("unlockPanel").hidden = false;
   $("vaultPanel").hidden = true;
   $("unlockHint").textContent =
-    message || "输入 Keyseal 的主密码。密码只通过本机管道发送，不会联网。";
+    message || T("输入 Keyseal 的主密码。密码只通过本机管道发送，不会联网。");
   if (message) showNotice(message);
   $("masterPassword").focus();
+}
+
+function localizeStaticHtml() {
+  if (!globalThis.KeysealI18n) return;
+  document.documentElement.lang = KeysealI18n.english ? "en" : "zh-CN";
+  const setText = (selector, text) => {
+    const el = document.querySelector(selector);
+    if (el) el.textContent = text;
+  };
+  setText(".brand span", T("本地密码、验证码与通行密钥"));
+  setText("#lockButton", T("锁定"));
+  setText("#unlockPanel h1", T("解锁保险库"));
+  setText("#unlockHint", T("输入 Keyseal 的主密码。密码只通过本机管道发送，不会联网。"));
+  setText('label[for="masterPassword"]', T("主密码"));
+  $("masterPassword").placeholder = T("输入主密码");
+  setText("#toggleMaster", T("显示"));
+  setText("#unlockButton", T("解锁"));
+  setText(".site-row .eyebrow", T("当前网站"));
+  $("searchInput").placeholder = T("搜索全部登录项（标题 / 用户名 / 网站）");
+  setText("#emptyTitle", T("当前网站没有匹配项"));
+  setText("#emptyHint", T("在上方搜索保险库，或确认条目中保存的网站地址。"));
+  setText(
+    ".passkey-hint",
+    T("通行密钥（Passkey）：网页调用 WebAuthn 时，Keyseal 会自动弹出并完成注册或登录。")
+  );
+  setText("#statusText", T("正在连接本地保险库…"));
 }
 
 function showVault() {
@@ -59,18 +87,18 @@ function sendNative(method, params) {
         if (chrome.runtime.lastError) {
           reject({
             code: "native_unavailable",
-            message: chrome.runtime.lastError.message || "无法连接本地桥接",
+            message: chrome.runtime.lastError.message || T("无法连接本地桥接"),
           });
           return;
         }
         if (!response) {
-          reject({ code: "native_unavailable", message: "本地桥接没有响应" });
+          reject({ code: "native_unavailable", message: T("本地桥接没有响应") });
           return;
         }
         if (response.ok) {
           resolve(response.result);
         } else {
-          reject(response.error || { code: "native_error", message: "本地桥接返回错误" });
+          reject(response.error || { code: "native_error", message: T("本地桥接返回错误") });
         }
       }
     );
@@ -78,17 +106,18 @@ function sendNative(method, params) {
 }
 
 function nativeErrorText(error) {
-  if (!error) return "操作失败";
+  if (!error) return T("操作失败");
+  const message = error.message ? T(error.message) : "";
   if (error.code === "native_unavailable") {
     return (
-      (error.message || "本地桥接不可用") +
-      "\n请先安装 Keyseal 本地桥接（Windows 运行 packaging\\windows\\install-native-host.ps1；macOS 运行 packaging/macos/install-native-host.sh），然后重新加载扩展。"
+      (message || T("本地桥接不可用")) +
+      T("\n请先安装 Keyseal 本地桥接（Windows 运行 packaging\\windows\\install-native-host.ps1；macOS 运行 packaging/macos/install-native-host.sh），然后重新加载扩展。")
     );
   }
   if (error.code === "vault_not_found") {
-    return (error.message || "找不到保险库") + "\n请先打开 Keyseal 桌面端创建保险库。";
+    return (message || T("找不到保险库")) + T("\n请先打开 Keyseal 桌面端创建保险库。");
   }
-  return error.message || "操作失败";
+  return message || T("操作失败");
 }
 
 async function activeTab() {
@@ -137,7 +166,7 @@ async function fetchTotp(id, force) {
     return entry;
   } catch (error) {
     const codeEl = document.querySelector(`[data-totp-code="${id}"]`);
-    if (codeEl) codeEl.textContent = error.code === "locked" ? "已锁定" : "—";
+    if (codeEl) codeEl.textContent = error.code === "locked" ? T("已锁定") : "—";
     throw error;
   } finally {
     state.totpInflight.delete(id);
@@ -156,7 +185,7 @@ function updateTotpDisplays() {
     }
     const remaining = Math.max(0, Math.ceil((entry.expiresAt - Date.now()) / 1000));
     if (remaining <= 0) {
-      codeEl.textContent = "更新中…";
+      codeEl.textContent = T("更新中…");
       if (remainEl) remainEl.textContent = "";
       if (!state.totpInflight.has(id)) void fetchTotp(id, true).catch(() => {});
       continue;
@@ -184,13 +213,13 @@ function renderItems() {
   if (state.items.length === 0) {
     empty.hidden = false;
     $("emptyTitle").textContent = state.query
-      ? "没有找到匹配的登录项"
+      ? T("没有找到匹配的登录项")
       : state.host
-        ? "当前网站没有匹配项"
-        : "保险库里还没有可填充的密码";
+        ? T("当前网站没有匹配项")
+        : T("保险库里还没有可填充的密码");
     $("emptyHint").textContent = state.query
-      ? "换一个关键词试试。"
-      : "可以在上方搜索全部登录项，或在 Keyseal 中补充网站地址。";
+      ? T("换一个关键词试试。")
+      : T("可以在上方搜索全部登录项，或在 Keyseal 中补充网站地址。");
     return;
   }
   empty.hidden = true;
@@ -209,7 +238,7 @@ function renderItems() {
     const title = document.createElement("div");
     title.className = "item-title";
     const titleText = document.createElement("span");
-    titleText.textContent = item.title || "未命名";
+    titleText.textContent = item.title || T("未命名");
     title.appendChild(titleText);
     if (item.has_totp) {
       const pill = document.createElement("span");
@@ -221,7 +250,7 @@ function renderItems() {
 
     const sub = document.createElement("div");
     sub.className = "item-sub";
-    sub.textContent = [item.username, item.url].filter(Boolean).join(" · ") || "无用户名";
+    sub.textContent = [item.username, item.url].filter(Boolean).join(" · ") || T("无用户名");
     main.appendChild(sub);
 
     if (item.has_totp) {
@@ -230,7 +259,7 @@ function renderItems() {
       const code = document.createElement("span");
       code.className = "totp-code";
       code.setAttribute("data-totp-code", item.id);
-      code.textContent = "读取中…";
+      code.textContent = T("读取中…");
       const remaining = document.createElement("span");
       remaining.className = "totp-remaining";
       remaining.setAttribute("data-totp-remaining", item.id);
@@ -247,7 +276,7 @@ function renderItems() {
       const fillButton = document.createElement("button");
       fillButton.type = "button";
       fillButton.className = "fill-button button-small";
-      fillButton.textContent = "填充";
+      fillButton.textContent = T("填充");
       fillButton.addEventListener("click", () => fillItem(item.id, fillButton, "login"));
       actions.appendChild(fillButton);
     }
@@ -255,7 +284,7 @@ function renderItems() {
       const otpButton = document.createElement("button");
       otpButton.type = "button";
       otpButton.className = "fill-button otp-button button-small";
-      otpButton.textContent = "验证码";
+      otpButton.textContent = T("验证码");
       otpButton.addEventListener("click", () => fillItem(item.id, otpButton, "totp"));
       actions.appendChild(otpButton);
     }
@@ -276,13 +305,13 @@ async function refreshList() {
     });
     state.items = Array.isArray(result.items) ? result.items : [];
     renderItems();
-    setStatus(state.query.trim() ? "搜索整个保险库" : "保险库已解锁", "ok");
+    setStatus(state.query.trim() ? T("搜索整个保险库") : T("保险库已解锁"), "ok");
   } catch (error) {
     if (error.code === "locked") {
-      showUnlock("保险库已锁定，请重新输入主密码。");
+      showUnlock(T("保险库已锁定，请重新输入主密码。"));
     } else {
       showNotice(nativeErrorText(error));
-      setStatus("读取失败", "bad");
+      setStatus(T("读取失败"), "bad");
     }
   } finally {
     state.busy = false;
@@ -302,8 +331,8 @@ async function sendToTab(message) {
       throw {
         code: "fill_failed",
         message:
-          "无法在当前页面运行填充：" +
-          (err && err.message ? err.message : "请刷新页面后重试"),
+          T("无法在当前页面运行填充：") +
+          (err && err.message ? err.message : T("请刷新页面后重试")),
       };
     }
     return chrome.tabs.sendMessage(state.tabId, message);
@@ -315,7 +344,7 @@ async function fillItem(id, button, mode) {
   state.busy = true;
   const originalText = button.textContent;
   button.disabled = true;
-  button.textContent = mode === "totp" ? "读取中…" : "填充中…";
+  button.textContent = mode === "totp" ? T("读取中…") : T("填充中…");
   showNotice("");
   let credential = null;
   try {
@@ -330,11 +359,11 @@ async function fillItem(id, button, mode) {
       if (!response || !response.ok) {
         throw {
           code: "fill_failed",
-          message: (response && response.reason) || "页面没有可填充的验证码输入框",
+          message: (response && response.reason) || T("页面没有可填充的验证码输入框"),
         };
       }
-      setStatus("已填充验证码", "ok");
-      button.textContent = "已填充";
+      setStatus(T("已填充验证码"), "ok");
+      button.textContent = T("已填充");
       setTimeout(() => window.close(), 280);
       return;
     }
@@ -359,18 +388,18 @@ async function fillItem(id, button, mode) {
     if (!response || !response.ok) {
       throw {
         code: "fill_failed",
-        message: (response && response.reason) || "页面没有可填充的密码输入框",
+        message: (response && response.reason) || T("页面没有可填充的密码输入框"),
       };
     }
-    setStatus(response.filledOtp ? "已填充登录信息和验证码" : "已填充到当前页面", "ok");
-    button.textContent = "已填充";
+    setStatus(response.filledOtp ? T("已填充登录信息和验证码") : T("已填充到当前页面"), "ok");
+    button.textContent = T("已填充");
     setTimeout(() => window.close(), 280);
   } catch (error) {
     if (error && error.code === "locked") {
-      showUnlock("保险库已锁定，请重新输入主密码。");
+      showUnlock(T("保险库已锁定，请重新输入主密码。"));
     } else {
       showNotice(nativeErrorText(error));
-      setStatus("填充失败", "bad");
+      setStatus(T("填充失败"), "bad");
       button.disabled = false;
       button.textContent = originalText;
     }
@@ -385,11 +414,11 @@ async function unlock(event) {
   const input = $("masterPassword");
   const password = input.value;
   if (!password) {
-    showNotice("请输入主密码");
+    showNotice(T("请输入主密码"));
     return;
   }
   $("unlockButton").disabled = true;
-  $("unlockButton").textContent = "解锁中…";
+  $("unlockButton").textContent = T("解锁中…");
   showNotice("");
   try {
     await sendNative("unlock", { master_password: password });
@@ -401,7 +430,7 @@ async function unlock(event) {
     input.select();
   } finally {
     $("unlockButton").disabled = false;
-    $("unlockButton").textContent = "解锁";
+    $("unlockButton").textContent = T("解锁");
   }
 }
 
@@ -416,17 +445,18 @@ async function lockVault() {
   state.totp.clear();
   $("searchInput").value = "";
   showUnlock();
-  setStatus("已锁定", "");
+  setStatus(T("已锁定"), "");
 }
 
 async function init() {
+  localizeStaticHtml();
   $("unlockForm").addEventListener("submit", unlock);
   $("lockButton").addEventListener("click", lockVault);
   $("toggleMaster").addEventListener("click", () => {
     const input = $("masterPassword");
     const reveal = input.type === "password";
     input.type = reveal ? "text" : "password";
-    $("toggleMaster").textContent = reveal ? "隐藏" : "显示";
+    $("toggleMaster").textContent = reveal ? T("隐藏") : T("显示");
   });
   $("searchInput").addEventListener("input", (event) => {
     state.query = event.target.value;
@@ -437,20 +467,20 @@ async function init() {
 
   const tab = await activeTab();
   if (!tab) {
-    showUnlock("无法获取当前标签页。");
-    setStatus("无活动标签页", "bad");
+    showUnlock(T("无法获取当前标签页。"));
+    setStatus(T("无活动标签页"), "bad");
     return;
   }
   state.tabId = tab.id;
   state.tabUrl = tab.url || "";
   state.host = hostOf(state.tabUrl);
-  $("siteLabel").textContent = state.host || "非网页页面";
+  $("siteLabel").textContent = state.host || T("非网页页面");
 
   try {
     const status = await sendNative("status", {});
     if (status.locked) {
       showUnlock();
-      setStatus("已锁定", "");
+      setStatus(T("已锁定"), "");
     } else {
       showVault();
       await refreshList();
@@ -458,7 +488,7 @@ async function init() {
   } catch (error) {
     showUnlock();
     showNotice(nativeErrorText(error));
-    setStatus("本地桥接不可用", "bad");
+    setStatus(T("本地桥接不可用"), "bad");
   }
 }
 

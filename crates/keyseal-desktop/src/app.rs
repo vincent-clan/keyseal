@@ -21,7 +21,8 @@ use crate::modals::{
     strength_meter, totp_editor_ui, totp_qr_ui, LoginForm, Modal, ModalOutcome, NoteForm,
     PasskeyForm, PasswordGeneratorForm, SettingsForm, TotpForm,
 };
-use crate::theme::{self, AppPrefs, Palette};
+use crate::theme::{self, AppPrefs, Palette, UpdateChannel};
+use crate::update::{check_for_update, current, ReleaseInfo, UpdateError};
 use crate::widgets::{
     button, button_full, button_with, card_frame, divider, error_banner, icon_button,
     icon_button_tinted, info_banner, link_button, list_row_shell, modal_frame, paint_badge,
@@ -42,12 +43,12 @@ pub enum Filter {
 impl Filter {
     pub fn title(self) -> &'static str {
         match self {
-            Self::All => "全部项目",
-            Self::Favorites => "收藏",
-            Self::Logins => "密码",
-            Self::Passkeys => "通行密钥",
-            Self::Totp => "验证码",
-            Self::Notes => "安全笔记",
+            Self::All => crate::i18n::tr("全部项目"),
+            Self::Favorites => crate::i18n::tr("收藏"),
+            Self::Logins => crate::i18n::tr("密码"),
+            Self::Passkeys => crate::i18n::tr("通行密钥"),
+            Self::Totp => crate::i18n::tr("验证码"),
+            Self::Notes => crate::i18n::tr("安全笔记"),
         }
     }
 
@@ -64,12 +65,12 @@ impl Filter {
 
     fn empty_title(self) -> &'static str {
         match self {
-            Self::All => "保险库为空",
-            Self::Favorites => "还没有收藏项目",
-            Self::Logins => "还没有密码",
-            Self::Passkeys => "还没有通行密钥",
-            Self::Totp => "还没有验证码",
-            Self::Notes => "还没有安全笔记",
+            Self::All => crate::i18n::tr("保险库为空"),
+            Self::Favorites => crate::i18n::tr("还没有收藏项目"),
+            Self::Logins => crate::i18n::tr("还没有密码"),
+            Self::Passkeys => crate::i18n::tr("还没有通行密钥"),
+            Self::Totp => crate::i18n::tr("还没有验证码"),
+            Self::Notes => crate::i18n::tr("还没有安全笔记"),
         }
     }
 }
@@ -123,6 +124,15 @@ impl Drop for ClipboardGuard {
     }
 }
 
+#[derive(Debug, Clone)]
+pub enum UpdateState {
+    Idle,
+    Checking,
+    UpToDate,
+    Available(ReleaseInfo),
+    Failed(UpdateError),
+}
+
 pub struct KeysealApp {
     pub prefs: AppPrefs,
     pub vault_path: PathBuf,
@@ -134,6 +144,8 @@ pub struct KeysealApp {
     pub modal: Option<Modal>,
     pub detail: DetailState,
     pub toast: Option<Toast>,
+    pub update_state: UpdateState,
+    update_rx: Option<std::sync::mpsc::Receiver<Result<Option<ReleaseInfo>, UpdateError>>>,
     clipboard_guard: Option<ClipboardGuard>,
     last_activity: Instant,
 }
@@ -141,6 +153,7 @@ pub struct KeysealApp {
 impl KeysealApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let prefs = AppPrefs::load();
+        crate::i18n::set_language(prefs.language);
         theme::install(&cc.egui_ctx, &prefs);
         let vault_path = prefs
             .last_vault_path
@@ -162,8 +175,49 @@ impl KeysealApp {
             modal: None,
             detail: DetailState::default(),
             toast: None,
+            update_state: UpdateState::Idle,
+            update_rx: None,
             clipboard_guard: None,
             last_activity: Instant::now(),
+        }
+    }
+
+    pub fn start_update_check(&mut self, channel: UpdateChannel) {
+        if matches!(self.update_state, UpdateState::Checking) {
+            return;
+        }
+        self.update_state = UpdateState::Checking;
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.update_rx = Some(rx);
+        let token = std::env::var("KEYSEAL_GITHUB_TOKEN").ok();
+        std::thread::spawn(move || {
+            let result = check_for_update(channel, &current(), token.as_deref());
+            let _ = tx.send(result);
+        });
+    }
+
+    fn poll_update(&mut self, ctx: &Context) {
+        let Some(rx) = self.update_rx.as_ref() else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(result) => {
+                self.update_rx = None;
+                self.update_state = match result {
+                    Ok(Some(release)) => UpdateState::Available(release),
+                    Ok(None) => UpdateState::UpToDate,
+                    Err(err) => UpdateState::Failed(err),
+                };
+                ctx.request_repaint();
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.update_rx = None;
+                self.update_state = UpdateState::Failed(UpdateError::Network(
+                    crate::i18n::tr("检查更新线程意外退出").into(),
+                ));
+                ctx.request_repaint();
+            }
         }
     }
 
@@ -174,7 +228,10 @@ impl KeysealApp {
         match session.save() {
             Ok(()) => true,
             Err(err) => {
-                self.toast_error(format!("保存失败：{err}"));
+                self.toast_error(crate::i18n::tf(
+                    "保存失败：{}",
+                    &[crate::i18n::tr_owned(err.to_string())],
+                ));
                 false
             }
         }
@@ -182,7 +239,7 @@ impl KeysealApp {
 
     pub fn toast_success(&mut self, message: impl Into<String>) {
         self.toast = Some(Toast {
-            message: message.into(),
+            message: crate::i18n::tr_owned(message.into()),
             kind: ToastKind::Success,
             expires_at: Instant::now() + Duration::from_secs(4),
         });
@@ -190,7 +247,7 @@ impl KeysealApp {
 
     pub fn toast_error(&mut self, message: impl Into<String>) {
         self.toast = Some(Toast {
-            message: message.into(),
+            message: crate::i18n::tr_owned(message.into()),
             kind: ToastKind::Error,
             expires_at: Instant::now() + Duration::from_secs(5),
         });
@@ -198,7 +255,7 @@ impl KeysealApp {
 
     pub fn toast_info(&mut self, message: impl Into<String>) {
         self.toast = Some(Toast {
-            message: message.into(),
+            message: crate::i18n::tr_owned(message.into()),
             kind: ToastKind::Info,
             expires_at: Instant::now() + Duration::from_secs(4),
         });
@@ -224,10 +281,13 @@ impl KeysealApp {
                 text: text.to_string(),
                 clear_at: Instant::now() + Duration::from_secs(u64::from(clear_seconds)),
             });
-            self.toast_success(format!("已复制{label}，{clear_seconds} 秒后自动清除剪贴板"));
+            self.toast_success(crate::i18n::tf(
+                "已复制{}，{} 秒后自动清除剪贴板",
+                &[label.to_string(), clear_seconds.to_string()],
+            ));
         } else {
             self.clipboard_guard = None;
-            self.toast_success(format!("已复制{label}"));
+            self.toast_success(crate::i18n::tf("已复制{}", &[label.to_string()]));
         }
         ctx.request_repaint_after(Duration::from_millis(500));
     }
@@ -247,6 +307,7 @@ impl KeysealApp {
 
     fn tick(&mut self, ctx: &Context) {
         let now = Instant::now();
+        self.poll_update(ctx);
         let had_events = ctx.input(|input| !input.events.is_empty());
         if had_events {
             self.last_activity = now;
@@ -261,7 +322,7 @@ impl KeysealApp {
             if auto_lock > 0
                 && self.last_activity.elapsed() >= Duration::from_secs(u64::from(auto_lock) * 60)
             {
-                self.lock_vault(ctx, Some("已因闲置自动锁定"));
+                self.lock_vault(ctx, Some(crate::i18n::tr("已因闲置自动锁定")));
             }
         }
 
@@ -281,7 +342,9 @@ impl KeysealApp {
             self.toast = None;
         }
 
-        if self.session.is_some() {
+        if matches!(self.update_state, UpdateState::Checking) {
+            ctx.request_repaint_after(Duration::from_millis(120));
+        } else if self.session.is_some() {
             ctx.request_repaint_after(Duration::from_millis(250));
         } else if self.toast.is_some() || self.clipboard_guard.is_some() {
             ctx.request_repaint_after(Duration::from_millis(500));
@@ -331,9 +394,9 @@ impl KeysealApp {
         self.prefs.last_vault_path = Some(self.vault_path.clone());
         let _ = self.prefs.save();
         self.toast_success(if created {
-            "保险库已创建，开始添加你的第一个项目吧"
+            crate::i18n::tr("保险库已创建，开始添加你的第一个项目吧")
         } else {
-            "保险库已解锁"
+            crate::i18n::tr("保险库已解锁")
         });
         ctx.request_repaint();
     }
@@ -344,39 +407,42 @@ impl KeysealApp {
         }
         if self.auth.creating {
             if let Err(err) = validate_master_password(&self.auth.master) {
-                self.auth.error = Some(err.to_string());
+                self.auth.error = Some(crate::i18n::tr_owned(err.to_string()));
                 return;
             }
             if self.auth.master != self.auth.confirm {
-                self.auth.error = Some("两次输入的主密码不一致".into());
+                self.auth.error = Some(crate::i18n::tr("两次输入的主密码不一致").into());
                 return;
             }
             match VaultSession::create(&self.vault_path, &self.auth.master) {
                 Ok(session) => self.after_unlocked(session, ctx, true),
-                Err(err) => self.auth.error = Some(err.to_string()),
+                Err(err) => self.auth.error = Some(crate::i18n::tr_owned(err.to_string())),
             }
         } else {
             if self.auth.master.is_empty() {
-                self.auth.error = Some("请输入主密码".into());
+                self.auth.error = Some(crate::i18n::tr("请输入主密码").into());
                 return;
             }
             match VaultSession::open(&self.vault_path, &self.auth.master) {
                 Ok(session) => self.after_unlocked(session, ctx, false),
-                Err(err) => self.auth.error = Some(err.to_string()),
+                Err(err) => self.auth.error = Some(crate::i18n::tr_owned(err.to_string())),
             }
         }
     }
 
     fn import_vault_dialog(&mut self) {
         let Some(source) = rfd::FileDialog::new()
-            .set_title("导入 Keyseal 保险库")
-            .add_filter("Keyseal 保险库", &["keyseal"])
+            .set_title(crate::i18n::tr("导入 Keyseal 保险库"))
+            .add_filter(crate::i18n::tr("Keyseal 保险库"), &["keyseal"])
             .pick_file()
         else {
             return;
         };
         if let Err(err) = validate_vault_file(&source) {
-            self.toast_error(format!("无法导入：{err}"));
+            self.toast_error(crate::i18n::tf(
+                "无法导入：{}",
+                &[crate::i18n::tr_owned(err.to_string())],
+            ));
             return;
         }
         let destination = self.vault_path.clone();
@@ -384,7 +450,9 @@ impl KeysealApp {
             self.auth.clear();
             self.auth.error = None;
             self.auth.creating = false;
-            self.toast_info("该文件已经是当前保险库，请直接输入主密码解锁");
+            self.toast_info(crate::i18n::tr(
+                "该文件已经是当前保险库，请直接输入主密码解锁",
+            ));
             return;
         }
         if destination.exists() {
@@ -401,9 +469,13 @@ impl KeysealApp {
         match import_vault_file(&source, &destination) {
             Ok(()) => {
                 self.finish_import(destination);
-                self.toast_success("保险库已导入，请输入原主密码解锁");
+                self.toast_success(crate::i18n::tr("保险库已导入，请输入原主密码解锁"));
             }
-            Err(err) => self.toast_error(format!("导入失败：{err}")),
+            Err(err) => {
+                let msg =
+                    crate::i18n::tf("导入失败：{}", &[crate::i18n::tr_owned(err.to_string())]);
+                self.toast_error(msg)
+            }
         }
     }
 
@@ -428,8 +500,8 @@ impl KeysealApp {
 
     fn open_other_vault(&mut self) {
         let Some(path) = rfd::FileDialog::new()
-            .set_title("打开 Keyseal 保险库")
-            .add_filter("Keyseal 保险库", &["keyseal"])
+            .set_title(crate::i18n::tr("打开 Keyseal 保险库"))
+            .add_filter(crate::i18n::tr("Keyseal 保险库"), &["keyseal"])
             .pick_file()
         else {
             return;
@@ -444,9 +516,9 @@ impl KeysealApp {
 
     fn choose_create_location(&mut self) {
         let Some(path) = rfd::FileDialog::new()
-            .set_title("选择保险库保存位置")
+            .set_title(crate::i18n::tr("选择保险库保存位置"))
             .set_file_name("vault.keyseal")
-            .add_filter("Keyseal 保险库", &["keyseal"])
+            .add_filter(crate::i18n::tr("Keyseal 保险库"), &["keyseal"])
             .save_file()
         else {
             return;
@@ -520,7 +592,7 @@ impl KeysealApp {
                     ui.add_space(6.0);
                     ui.label(RichText::new("Keyseal").size(30.0).strong().color(p.text));
                     ui.label(
-                        RichText::new("你的密码、通行密钥与验证码，只属于这台设备")
+                        RichText::new(crate::i18n::tr("你的密码、通行密钥与验证码，只属于这台设备"))
                             .size(13.0)
                             .color(p.text_secondary),
                     );
@@ -544,9 +616,9 @@ impl KeysealApp {
                                 ui.spacing_mut().item_spacing.y = 9.0;
                                 ui.label(
                                     RichText::new(if creating {
-                                        "创建主密码"
+                                        crate::i18n::tr("创建主密码")
                                     } else {
-                                        "欢迎回来"
+                                        crate::i18n::tr("欢迎回来")
                                     })
                                     .size(19.0)
                                     .strong()
@@ -554,9 +626,9 @@ impl KeysealApp {
                                 );
                                 ui.label(
                                     RichText::new(if creating {
-                                        "主密码用于加密整个保险库，只保存在你的记忆中，无法找回。"
+                                        crate::i18n::tr("主密码用于加密整个保险库，只保存在你的记忆中，无法找回。")
                                     } else {
-                                        "输入主密码以解锁本地加密保险库。"
+                                        crate::i18n::tr("输入主密码以解锁本地加密保险库。")
                                     })
                                     .size(12.5)
                                     .color(p.text_secondary),
@@ -564,9 +636,9 @@ impl KeysealApp {
                                 ui.add_space(2.0);
 
                                 let hint = if creating {
-                                    "主密码（至少 8 个字符）"
+                                    crate::i18n::tr("主密码（至少 8 个字符）")
                                 } else {
-                                    "主密码"
+                                    crate::i18n::tr("主密码")
                                 };
                                 let mut enter = false;
                                 ui.horizontal(|ui| {
@@ -596,9 +668,9 @@ impl KeysealApp {
                                             Icon::Eye
                                         },
                                         if self.auth.show {
-                                            "隐藏密码"
+                                            crate::i18n::tr("隐藏密码")
                                         } else {
-                                            "显示密码"
+                                            crate::i18n::tr("显示密码")
                                         },
                                         p,
                                     )
@@ -611,7 +683,7 @@ impl KeysealApp {
                                     let response = text_field_width(
                                         ui,
                                         &mut self.auth.confirm,
-                                        "再次输入主密码",
+                                        crate::i18n::tr("再次输入主密码"),
                                         !self.auth.show,
                                         p,
                                         ui.available_width(),
@@ -636,9 +708,9 @@ impl KeysealApp {
                                 if button_full(
                                     ui,
                                     if creating {
-                                        "创建保险库"
+                                        crate::i18n::tr("创建保险库")
                                     } else {
-                                        "解锁"
+                                        crate::i18n::tr("解锁")
                                     },
                                     p,
                                     ButtonKind::Primary,
@@ -652,7 +724,7 @@ impl KeysealApp {
                                 ui.add_space(2.0);
                                 divider(ui, p);
                                 ui.label(
-                                    RichText::new("保险库文件")
+                                    RichText::new(crate::i18n::tr("保险库文件"))
                                         .size(10.5)
                                         .color(p.text_tertiary),
                                 );
@@ -667,18 +739,18 @@ impl KeysealApp {
                                 .on_hover_text(self.vault_path.display().to_string());
                                 ui.horizontal(|ui| {
                                     if creating {
-                                        if link_button(ui, "更改保存位置…", p).clicked() {
+                                        if link_button(ui, crate::i18n::tr("更改保存位置…"), p).clicked() {
                                             self.choose_create_location();
                                         }
-                                    } else if link_button(ui, "打开其他保险库…", p).clicked()
+                                    } else if link_button(ui, crate::i18n::tr("打开其他保险库…"), p).clicked()
                                     {
                                         self.open_other_vault();
                                     }
-                                    if link_button(ui, "导入保险库…", p).clicked() {
+                                    if link_button(ui, crate::i18n::tr("导入保险库…"), p).clicked() {
                                         self.import_vault_dialog();
                                     }
                                     if self.prefs.last_vault_path.is_some()
-                                        && link_button(ui, "使用默认位置", p).clicked()
+                                        && link_button(ui, crate::i18n::tr("使用默认位置"), p).clicked()
                                     {
                                         self.use_default_location();
                                     }
@@ -703,7 +775,7 @@ impl KeysealApp {
                         );
                         ui.add_space(16.0);
                         ui.label(
-                            RichText::new("Argon2id + XChaCha20-Poly1305 · 仅本地存储 · 不联网")
+                            RichText::new(crate::i18n::tr("Argon2id + XChaCha20-Poly1305 · 仅本地存储 · 不联网"))
                                 .size(11.5)
                                 .color(p.text_tertiary),
                         );
@@ -760,18 +832,26 @@ impl KeysealApp {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.label(RichText::new("Keyseal").size(16.0).strong().color(p.text));
                 ui.label(
-                    RichText::new("本地加密保险库")
+                    RichText::new(crate::i18n::tr("本地加密保险库"))
                         .size(10.5)
                         .color(p.text_tertiary),
                 );
             });
         });
         ui.add_space(12.0);
-        if button_full(ui, "新建项目", p, ButtonKind::Primary, 38.0).clicked() {
+        if button_full(
+            ui,
+            crate::i18n::tr("新建项目"),
+            p,
+            ButtonKind::Primary,
+            38.0,
+        )
+        .clicked()
+        {
             self.modal = Some(Modal::AddMenu);
         }
         ui.add_space(14.0);
-        section_label(ui, "资料库", p);
+        section_label(ui, crate::i18n::tr("资料库"), p);
 
         let (total, favorites, logins, passkeys, totp, notes) = match self.session.as_ref() {
             Some(session) => {
@@ -788,12 +868,42 @@ impl KeysealApp {
             None => (0, 0, 0, 0, 0, 0),
         };
         let rows = [
-            (Filter::All, "全部", Icon::Shield, Some(total)),
-            (Filter::Favorites, "收藏", Icon::Star, Some(favorites)),
-            (Filter::Logins, "密码", Icon::Globe, Some(logins)),
-            (Filter::Passkeys, "通行密钥", Icon::Passkey, Some(passkeys)),
-            (Filter::Totp, "验证码", Icon::Clock, Some(totp)),
-            (Filter::Notes, "安全笔记", Icon::Note, Some(notes)),
+            (
+                Filter::All,
+                crate::i18n::tr("全部"),
+                Icon::Shield,
+                Some(total),
+            ),
+            (
+                Filter::Favorites,
+                crate::i18n::tr("收藏"),
+                Icon::Star,
+                Some(favorites),
+            ),
+            (
+                Filter::Logins,
+                crate::i18n::tr("密码"),
+                Icon::Globe,
+                Some(logins),
+            ),
+            (
+                Filter::Passkeys,
+                crate::i18n::tr("通行密钥"),
+                Icon::Passkey,
+                Some(passkeys),
+            ),
+            (
+                Filter::Totp,
+                crate::i18n::tr("验证码"),
+                Icon::Clock,
+                Some(totp),
+            ),
+            (
+                Filter::Notes,
+                crate::i18n::tr("安全笔记"),
+                Icon::Note,
+                Some(notes),
+            ),
         ];
         for (filter, label, icon, count) in rows {
             if sidebar_row(ui, label, icon, count, self.filter == filter, p).clicked() {
@@ -805,8 +915,9 @@ impl KeysealApp {
         }
 
         ui.add_space(12.0);
-        section_label(ui, "工具", p);
-        if sidebar_row(ui, "密码生成器", Icon::Key, None, false, p).clicked() {
+        section_label(ui, crate::i18n::tr("工具"), p);
+        if sidebar_row(ui, crate::i18n::tr("密码生成器"), Icon::Key, None, false, p).clicked()
+        {
             self.modal = Some(Modal::PasswordGenerator(PasswordGeneratorForm::new()));
         }
 
@@ -825,14 +936,18 @@ impl KeysealApp {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                ui.label(RichText::new("已解锁").size(12.0).color(p.text));
+                ui.label(
+                    RichText::new(crate::i18n::tr("已解锁"))
+                        .size(12.0)
+                        .color(p.text),
+                );
                 ui.label(
                     RichText::new(if auto_lock == 0 {
-                        "不会自动锁定".to_string()
+                        crate::i18n::tr("不会自动锁定").to_string()
                     } else if auto_lock == 60 {
-                        "闲置 1 小时后锁定".to_string()
+                        crate::i18n::tr("闲置 1 小时后锁定").to_string()
                     } else {
-                        format!("闲置 {auto_lock} 分钟后锁定")
+                        crate::i18n::tf("闲置 {} 分钟后锁定", &[auto_lock.to_string()])
                     })
                     .size(10.5)
                     .color(p.text_tertiary),
@@ -840,10 +955,18 @@ impl KeysealApp {
             });
         });
         ui.add_space(2.0);
-        if button_full(ui, "立即锁定", p, ButtonKind::Secondary, 34.0).clicked() {
+        if button_full(
+            ui,
+            crate::i18n::tr("立即锁定"),
+            p,
+            ButtonKind::Secondary,
+            34.0,
+        )
+        .clicked()
+        {
             self.lock_vault(ui.ctx(), None);
         }
-        if button_full(ui, "设置", p, ButtonKind::Ghost, 32.0).clicked() {
+        if button_full(ui, crate::i18n::tr("设置"), p, ButtonKind::Ghost, 32.0).clicked() {
             self.modal = Some(Modal::Settings(SettingsForm::from_app(self)));
         }
     }
@@ -859,7 +982,7 @@ impl KeysealApp {
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(
-                    RichText::new(format!("{} 项", ids.len()))
+                    RichText::new(crate::i18n::tf("{} 项", &[ids.len().to_string()]))
                         .size(12.0)
                         .color(p.text_tertiary),
                 );
@@ -870,7 +993,7 @@ impl KeysealApp {
         if !self.search.is_empty() {
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if link_button(ui, "清除搜索", p).clicked() {
+                    if link_button(ui, crate::i18n::tr("清除搜索"), p).clicked() {
                         self.search.clear();
                     }
                 });
@@ -898,7 +1021,7 @@ impl KeysealApp {
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(if search_active {
-                                "没有找到匹配的项目"
+                                crate::i18n::tr("没有找到匹配的项目")
                             } else {
                                 filter.empty_title()
                             })
@@ -908,9 +1031,9 @@ impl KeysealApp {
                         );
                         ui.label(
                             RichText::new(if search_active {
-                                "试试其他关键词，或清除搜索"
+                                crate::i18n::tr("试试其他关键词，或清除搜索")
                             } else {
-                                "点击左上角“新建项目”开始"
+                                crate::i18n::tr("点击左上角“新建项目”开始")
                             })
                             .size(12.0)
                             .color(p.text_secondary),
@@ -968,9 +1091,9 @@ impl KeysealApp {
                     ui.add_space(10.0);
                     ui.label(
                         RichText::new(if vault_empty {
-                            "开始使用 Keyseal"
+                            crate::i18n::tr("开始使用 Keyseal")
                         } else {
-                            "选择一个项目"
+                            crate::i18n::tr("选择一个项目")
                         })
                         .size(20.0)
                         .strong()
@@ -978,9 +1101,9 @@ impl KeysealApp {
                     );
                     ui.label(
                         RichText::new(if vault_empty {
-                            "你的密码、通行密钥和验证码会加密保存在这台设备上。"
+                            crate::i18n::tr("你的密码、通行密钥和验证码会加密保存在这台设备上。")
                         } else {
-                            "从左侧列表选择项目以查看、复制或编辑详情。"
+                            crate::i18n::tr("从左侧列表选择项目以查看、复制或编辑详情。")
                         })
                         .size(13.0)
                         .color(p.text_secondary),
@@ -991,7 +1114,7 @@ impl KeysealApp {
                             ui.add_space((ui.available_width() - 470.0).max(0.0) * 0.5);
                             if button_with(
                                 ui,
-                                "新建密码",
+                                crate::i18n::tr("新建密码"),
                                 p,
                                 ButtonKind::Primary,
                                 Some(130.0),
@@ -1003,7 +1126,7 @@ impl KeysealApp {
                             }
                             if button_with(
                                 ui,
-                                "扫描验证码",
+                                crate::i18n::tr("扫描验证码"),
                                 p,
                                 ButtonKind::Secondary,
                                 Some(130.0),
@@ -1015,7 +1138,7 @@ impl KeysealApp {
                             }
                             if button_with(
                                 ui,
-                                "新建通行密钥",
+                                crate::i18n::tr("新建通行密钥"),
                                 p,
                                 ButtonKind::Secondary,
                                 Some(150.0),
@@ -1103,12 +1226,15 @@ impl KeysealApp {
                     {
                         Ok((uri, matrix)) => {
                             self.modal = Some(Modal::TotpQr {
-                                title: "验证码二维码".into(),
+                                title: crate::i18n::tr("验证码二维码").into(),
                                 uri,
                                 matrix,
                             });
                         }
-                        Err(err) => self.toast_error(format!("生成二维码失败：{err}")),
+                        Err(err) => self.toast_error(crate::i18n::tf(
+                            "生成二维码失败：{}",
+                            &[crate::i18n::tr_owned(err.to_string())],
+                        )),
                     }
                 }
                 DetailAction::GenerateRecovery(id) => {
@@ -1124,7 +1250,7 @@ impl KeysealApp {
                     }
                     if self.save_session() {
                         self.detail.reveal_recovery = true;
-                        self.toast_success("已生成 10 个备用恢复码");
+                        self.toast_success(crate::i18n::tr("已生成 10 个备用恢复码"));
                     }
                 }
                 DetailAction::ExportPasskey(id) => {
@@ -1153,6 +1279,7 @@ impl KeysealApp {
         if ctx.input(|input| input.key_pressed(Key::Escape)) {
             if was_settings {
                 theme::apply_theme(ctx, self.prefs.theme);
+                crate::i18n::set_language(self.prefs.language);
             }
             modal.wipe();
             return;
@@ -1197,6 +1324,7 @@ impl KeysealApp {
             ModalOutcome::Close => {
                 if was_settings {
                     theme::apply_theme(ctx, self.prefs.theme);
+                    crate::i18n::set_language(self.prefs.language);
                 }
                 modal.wipe();
             }
@@ -1204,6 +1332,151 @@ impl KeysealApp {
                 modal.wipe();
             }
         }
+    }
+
+    fn titlebar_ui(&mut self, ui: &mut Ui, p: &Palette) {
+        let ctx = ui.ctx().clone();
+        let bar = ui.max_rect();
+        let painter = ui.painter();
+        painter.rect_filled(bar, 0.0, p.sidebar);
+        painter.line_segment(
+            [bar.left_bottom(), bar.right_bottom()],
+            Stroke::new(1.0, p.separator),
+        );
+
+        let icon_rect = egui::Rect::from_center_size(
+            egui::pos2(bar.left() + 21.0, bar.center().y),
+            Vec2::splat(18.0),
+        );
+        paint_badge(ui.painter(), icon_rect, Icon::Key, p.accent);
+        painter.text(
+            egui::pos2(icon_rect.right() + 9.0, bar.center().y),
+            Align2::LEFT_CENTER,
+            "Keyseal",
+            FontId::proportional(12.5),
+            p.text_secondary,
+        );
+
+        let btn_w = 46.0;
+        let controls_w = btn_w * 3.0;
+        let drag_rect = egui::Rect::from_min_max(
+            bar.min,
+            egui::pos2((bar.right() - controls_w).max(bar.left()), bar.bottom()),
+        );
+        let drag = ui.interact(
+            drag_rect,
+            ui.scope_id().with("titlebar-drag"),
+            Sense::click_and_drag(),
+        );
+        if drag.drag_started() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+        }
+        let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+        if drag.double_clicked() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+        }
+
+        let close_rect = egui::Rect::from_min_max(
+            egui::pos2(bar.right() - btn_w, bar.top()),
+            egui::pos2(bar.right(), bar.bottom()),
+        );
+        let maximize_rect = close_rect.translate(Vec2::new(-btn_w, 0.0));
+        let minimize_rect = maximize_rect.translate(Vec2::new(-btn_w, 0.0));
+
+        let minimize = ui
+            .interact(
+                minimize_rect,
+                ui.scope_id().with("titlebar-min"),
+                Sense::click(),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        if minimize.clicked() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        }
+        if minimize.hovered() {
+            ui.painter().rect_filled(minimize_rect, 0.0, p.hover);
+        }
+        let ic = minimize_rect.center();
+        ui.painter().line_segment(
+            [
+                egui::pos2(ic.x - 5.0, ic.y + 1.0),
+                egui::pos2(ic.x + 5.0, ic.y + 1.0),
+            ],
+            Stroke::new(1.2, p.text_secondary),
+        );
+
+        let maximize = ui
+            .interact(
+                maximize_rect,
+                ui.scope_id().with("titlebar-max"),
+                Sense::click(),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        if maximize.clicked() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+        }
+        if maximize.hovered() {
+            ui.painter().rect_filled(maximize_rect, 0.0, p.hover);
+        }
+        let mc = maximize_rect.center();
+        if maximized {
+            let back =
+                egui::Rect::from_min_size(egui::pos2(mc.x - 2.5, mc.y - 5.0), Vec2::new(7.0, 7.0));
+            let front =
+                egui::Rect::from_min_size(egui::pos2(mc.x - 5.0, mc.y - 2.5), Vec2::new(7.0, 7.0));
+            ui.painter().rect_filled(front, 0.0, p.sidebar);
+            for rect in [back, front] {
+                ui.painter().rect_stroke(
+                    rect,
+                    0.0,
+                    Stroke::new(1.1, p.text_secondary),
+                    egui::StrokeKind::Inside,
+                );
+            }
+        } else {
+            ui.painter().rect_stroke(
+                egui::Rect::from_center_size(mc, Vec2::splat(10.0)),
+                0.0,
+                Stroke::new(1.1, p.text_secondary),
+                egui::StrokeKind::Inside,
+            );
+        }
+
+        let close = ui
+            .interact(
+                close_rect,
+                ui.scope_id().with("titlebar-close"),
+                Sense::click(),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        if close.clicked() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        if close.hovered() {
+            ui.painter()
+                .rect_filled(close_rect, 0.0, Color32::from_rgb(232, 17, 35));
+        }
+        let cc = close_rect.center();
+        let close_color = if close.hovered() {
+            Color32::WHITE
+        } else {
+            p.text_secondary
+        };
+        let d = 5.0;
+        ui.painter().line_segment(
+            [
+                egui::pos2(cc.x - d, cc.y - d),
+                egui::pos2(cc.x + d, cc.y + d),
+            ],
+            Stroke::new(1.2, close_color),
+        );
+        ui.painter().line_segment(
+            [
+                egui::pos2(cc.x + d, cc.y - d),
+                egui::pos2(cc.x - d, cc.y + d),
+            ],
+            Stroke::new(1.2, close_color),
+        );
     }
 
     fn show_toast(&mut self, ctx: &Context, p: &Palette) {
@@ -1259,6 +1532,11 @@ impl eframe::App for KeysealApp {
         let ctx = ui.ctx().clone();
         let p = theme::current_palette(&ctx);
         self.tick(&ctx);
+        Panel::top("keyseal-titlebar")
+            .resizable(false)
+            .exact_size(38.0)
+            .frame(Frame::new().fill(p.sidebar))
+            .show(ui, |ui| self.titlebar_ui(ui, &p));
         if self.session.is_none() {
             self.lock_screen(ui, &p);
         } else {
@@ -1319,7 +1597,7 @@ fn item_subtitle(item: &Item) -> String {
             } else if let Some(totp) = &login.totp {
                 totp.suggested_title()
             } else {
-                "密码".into()
+                crate::i18n::tr("密码").into()
             }
         }
         keyseal_core::ItemData::Passkey(passkey) => {
@@ -1329,7 +1607,7 @@ fn item_subtitle(item: &Item) -> String {
                 format!("{} · {}", passkey.rp_id, passkey.user_name)
             }
         }
-        keyseal_core::ItemData::SecureNote(_) => "安全笔记".into(),
+        keyseal_core::ItemData::SecureNote(_) => crate::i18n::tr("安全笔记").into(),
     }
 }
 
@@ -1399,7 +1677,7 @@ fn list_row(ui: &mut Ui, item: &Item, selected: bool, p: &Palette, now: u64) -> 
             painter,
             egui::pos2(rect.right() - 18.0, rect.top() + code_top + 22.0),
             82.0,
-            &format!("{} 秒", code.remaining),
+            &crate::i18n::tf("{} 秒", &[code.remaining.to_string()]),
             FontId::proportional(11.0),
             p.text_tertiary,
         );
@@ -1456,7 +1734,7 @@ fn detail_content(
             ui.spacing_mut().item_spacing.y = 3.0;
             ui.label(
                 RichText::new(if item.title.is_empty() {
-                    "未命名项目"
+                    crate::i18n::tr("未命名项目")
                 } else {
                     &item.title
                 })
@@ -1477,24 +1755,24 @@ fn detail_content(
                     detail_pill(ui, "ES256", p.success_soft, p.success);
                 }
                 if item.favorite {
-                    detail_pill(ui, "已收藏", p.accent_soft, p.accent);
+                    detail_pill(ui, crate::i18n::tr("已收藏"), p.accent_soft, p.accent);
                 }
             });
         });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if icon_button(ui, Icon::Trash, "删除", p).clicked() {
+            if icon_button(ui, Icon::Trash, crate::i18n::tr("删除"), p).clicked() {
                 actions.push(DetailAction::Delete(item.id));
             }
-            if icon_button(ui, Icon::Edit, "编辑", p).clicked() {
+            if icon_button(ui, Icon::Edit, crate::i18n::tr("编辑"), p).clicked() {
                 actions.push(DetailAction::Edit(item.id));
             }
             if icon_button_tinted(
                 ui,
                 Icon::Star,
                 if item.favorite {
-                    "取消收藏"
+                    crate::i18n::tr("取消收藏")
                 } else {
-                    "收藏"
+                    crate::i18n::tr("收藏")
                 },
                 if item.favorite {
                     p.warning
@@ -1516,27 +1794,28 @@ fn detail_content(
         keyseal_core::ItemData::Login(login) => {
             ui.horizontal(|ui| {
                 if !login.password.is_empty() {
-                    if button(ui, "复制密码", p, ButtonKind::Primary).clicked() {
+                    if button(ui, crate::i18n::tr("复制密码"), p, ButtonKind::Primary).clicked()
+                    {
                         actions.push(DetailAction::Copy {
                             text: login.password.clone(),
-                            label: "密码",
+                            label: crate::i18n::tr("密码"),
                         });
                     }
                 }
                 if !login.username.is_empty()
-                    && button(ui, "复制用户名", p, ButtonKind::Secondary).clicked()
+                    && button(ui, crate::i18n::tr("复制用户名"), p, ButtonKind::Secondary).clicked()
                 {
                     actions.push(DetailAction::Copy {
                         text: login.username.clone(),
-                        label: "用户名",
+                        label: crate::i18n::tr("用户名"),
                     });
                 }
                 if login.password.is_empty()
-                    && button(ui, "设置密码", p, ButtonKind::Primary).clicked()
+                    && button(ui, crate::i18n::tr("设置密码"), p, ButtonKind::Primary).clicked()
                 {
                     actions.push(DetailAction::Edit(item.id));
                 }
-                if button(ui, "编辑", p, ButtonKind::Ghost).clicked() {
+                if button(ui, crate::i18n::tr("编辑"), p, ButtonKind::Ghost).clicked() {
                     actions.push(DetailAction::Edit(item.id));
                 }
             });
@@ -1551,10 +1830,11 @@ fn detail_content(
         }
         keyseal_core::ItemData::Passkey(passkey) => {
             ui.horizontal(|ui| {
-                if button(ui, "导出通行密钥", p, ButtonKind::Primary).clicked() {
+                if button(ui, crate::i18n::tr("导出通行密钥"), p, ButtonKind::Primary).clicked()
+                {
                     actions.push(DetailAction::ExportPasskey(item.id));
                 }
-                if button(ui, "编辑", p, ButtonKind::Secondary).clicked() {
+                if button(ui, crate::i18n::tr("编辑"), p, ButtonKind::Secondary).clicked() {
                     actions.push(DetailAction::Edit(item.id));
                 }
             });
@@ -1563,24 +1843,26 @@ fn detail_content(
         }
         keyseal_core::ItemData::SecureNote(note) => {
             ui.horizontal(|ui| {
-                if button(ui, "复制内容", p, ButtonKind::Primary).clicked() {
+                if button(ui, crate::i18n::tr("复制内容"), p, ButtonKind::Primary).clicked() {
                     actions.push(DetailAction::Copy {
                         text: note.content.clone(),
-                        label: "笔记内容",
+                        label: crate::i18n::tr("笔记内容"),
                     });
                 }
-                if button(ui, "编辑", p, ButtonKind::Secondary).clicked() {
+                if button(ui, crate::i18n::tr("编辑"), p, ButtonKind::Secondary).clicked() {
                     actions.push(DetailAction::Edit(item.id));
                 }
             });
             ui.add_space(12.0);
-            section_title(ui, "笔记内容", p);
+            section_title(ui, crate::i18n::tr("笔记内容"), p);
             card_frame(p).show(ui, |ui| {
                 if note.content.is_empty() {
                     ui.label(
-                        RichText::new("这条安全笔记还没有内容。点击“编辑”开始记录。")
-                            .size(13.0)
-                            .color(p.text_tertiary),
+                        RichText::new(crate::i18n::tr(
+                            "这条安全笔记还没有内容。点击“编辑”开始记录。",
+                        ))
+                        .size(13.0)
+                        .color(p.text_tertiary),
                     );
                 } else {
                     ui.add(
@@ -1594,7 +1876,7 @@ fn detail_content(
 
     if item.kind() != ItemKind::SecureNote && !item.notes.is_empty() {
         ui.add_space(12.0);
-        section_title(ui, "备注", p);
+        section_title(ui, crate::i18n::tr("备注"), p);
         card_frame(p).show(ui, |ui| {
             ui.add(egui::Label::new(RichText::new(&item.notes).size(13.5).color(p.text)).wrap());
         });
@@ -1603,15 +1885,21 @@ fn detail_content(
     ui.add_space(18.0);
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new(format!("创建于 {}", format_time(item.created_at)))
-                .size(11.0)
-                .color(p.text_tertiary),
+            RichText::new(crate::i18n::tf(
+                "创建于 {}",
+                &[format_time(item.created_at)],
+            ))
+            .size(11.0)
+            .color(p.text_tertiary),
         );
         ui.label("·");
         ui.label(
-            RichText::new(format!("最近更新 {}", format_time(item.updated_at)))
-                .size(11.0)
-                .color(p.text_tertiary),
+            RichText::new(crate::i18n::tf(
+                "最近更新 {}",
+                &[format_time(item.updated_at)],
+            ))
+            .size(11.0)
+            .color(p.text_tertiary),
         );
     });
     ui.add_space(10.0);
@@ -1646,16 +1934,24 @@ fn render_login_card(
 ) {
     card_frame(p).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 10.0;
-        section_title(ui, "登录信息", p);
+        section_title(ui, crate::i18n::tr("登录信息"), p);
 
         // Website
         ui.horizontal(|ui| {
             ui.add_sized(
                 [78.0, 22.0],
-                egui::Label::new(RichText::new("网站").size(12.5).color(p.text_secondary)),
+                egui::Label::new(
+                    RichText::new(crate::i18n::tr("网站"))
+                        .size(12.5)
+                        .color(p.text_secondary),
+                ),
             );
             if login.url.is_empty() {
-                ui.label(RichText::new("未填写").size(13.0).color(p.text_tertiary));
+                ui.label(
+                    RichText::new(crate::i18n::tr("未填写"))
+                        .size(13.0)
+                        .color(p.text_tertiary),
+                );
             } else {
                 let href = if login.url.starts_with("https://") || login.url.starts_with("http://")
                 {
@@ -1679,7 +1975,10 @@ fn render_login_card(
                                         .color(p.accent),
                                     href,
                                 )
-                                .on_hover_text(format!("{} · 点击在浏览器中打开", login.url));
+                                .on_hover_text(crate::i18n::tf(
+                                    "{} · 点击在浏览器中打开",
+                                    &[login.url.clone()],
+                                ));
                             }
                             None => {
                                 ui.add(
@@ -1696,10 +1995,10 @@ fn render_login_card(
                         }
                     },
                 );
-                if icon_button(ui, Icon::Copy, "复制网站", p).clicked() {
+                if icon_button(ui, Icon::Copy, crate::i18n::tr("复制网站"), p).clicked() {
                     actions.push(DetailAction::Copy {
                         text: login.url.clone(),
-                        label: "网站地址",
+                        label: crate::i18n::tr("网站地址"),
                     });
                 }
             }
@@ -1709,10 +2008,18 @@ fn render_login_card(
         ui.horizontal(|ui| {
             ui.add_sized(
                 [78.0, 22.0],
-                egui::Label::new(RichText::new("用户名").size(12.5).color(p.text_secondary)),
+                egui::Label::new(
+                    RichText::new(crate::i18n::tr("用户名"))
+                        .size(12.5)
+                        .color(p.text_secondary),
+                ),
             );
             if login.username.is_empty() {
-                ui.label(RichText::new("未填写").size(13.0).color(p.text_tertiary));
+                ui.label(
+                    RichText::new(crate::i18n::tr("未填写"))
+                        .size(13.0)
+                        .color(p.text_tertiary),
+                );
             } else {
                 let value_w = (ui.available_width() - 38.0).max(80.0);
                 ui.allocate_ui_with_layout(
@@ -1730,10 +2037,10 @@ fn render_login_card(
                         .on_hover_text(&login.username);
                     },
                 );
-                if icon_button(ui, Icon::Copy, "复制用户名", p).clicked() {
+                if icon_button(ui, Icon::Copy, crate::i18n::tr("复制用户名"), p).clicked() {
                     actions.push(DetailAction::Copy {
                         text: login.username.clone(),
-                        label: "用户名",
+                        label: crate::i18n::tr("用户名"),
                     });
                 }
             }
@@ -1743,11 +2050,15 @@ fn render_login_card(
         ui.horizontal(|ui| {
             ui.add_sized(
                 [78.0, 22.0],
-                egui::Label::new(RichText::new("密码").size(12.5).color(p.text_secondary)),
+                egui::Label::new(
+                    RichText::new(crate::i18n::tr("密码"))
+                        .size(12.5)
+                        .color(p.text_secondary),
+                ),
             );
             if login.password.is_empty() {
                 ui.label(
-                    RichText::new("未设置密码")
+                    RichText::new(crate::i18n::tr("未设置密码"))
                         .size(13.0)
                         .color(p.text_tertiary),
                 );
@@ -1784,9 +2095,9 @@ fn render_login_card(
                         Icon::Eye
                     },
                     if state.reveal_password {
-                        "隐藏密码"
+                        crate::i18n::tr("隐藏密码")
                     } else {
-                        "显示密码"
+                        crate::i18n::tr("显示密码")
                     },
                     p,
                 )
@@ -1794,10 +2105,10 @@ fn render_login_card(
                 {
                     state.reveal_password = !state.reveal_password;
                 }
-                if icon_button(ui, Icon::Copy, "复制密码", p).clicked() {
+                if icon_button(ui, Icon::Copy, crate::i18n::tr("复制密码"), p).clicked() {
                     actions.push(DetailAction::Copy {
                         text: login.password.clone(),
-                        label: "密码",
+                        label: crate::i18n::tr("密码"),
                     });
                 }
             }
@@ -1820,16 +2131,16 @@ fn render_totp_card(
             let (badge, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
             paint_badge(ui.painter(), badge, Icon::Clock, p.purple);
             ui.label(
-                RichText::new("双重验证 · 验证码")
+                RichText::new(crate::i18n::tr("双重验证 · 验证码"))
                     .size(13.0)
                     .strong()
                     .color(p.text),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if link_button(ui, "编辑", p).clicked() {
+                if link_button(ui, crate::i18n::tr("编辑"), p).clicked() {
                     actions.push(DetailAction::EditTotp(item_id));
                 }
-                if link_button(ui, "显示二维码", p).clicked() {
+                if link_button(ui, crate::i18n::tr("显示二维码"), p).clicked() {
                     actions.push(DetailAction::ShowTotpQr(item_id));
                 }
             });
@@ -1849,19 +2160,26 @@ fn render_totp_card(
                         (false, false) => format!("{} · {}", totp.issuer, totp.account),
                         (false, true) => totp.issuer.clone(),
                         (true, false) => totp.account.clone(),
-                        (true, true) => "未命名验证码".into(),
+                        (true, true) => crate::i18n::tr("未命名验证码").into(),
                     };
                     ui.label(
-                        RichText::new(format!(
+                        RichText::new(crate::i18n::tf(
                             "{} · 每 {} 秒刷新 · 剩余 {} 秒",
-                            who, totp.period, code.remaining
+                            &[who, totp.period.to_string(), code.remaining.to_string()],
                         ))
                         .size(12.0)
                         .color(p.text_secondary),
                     );
                 }
                 Err(err) => {
-                    error_banner(ui, &format!("无法生成验证码：{err}"), p);
+                    error_banner(
+                        ui,
+                        &crate::i18n::tf(
+                            "无法生成验证码：{}",
+                            &[crate::i18n::tr_owned(err.to_string())],
+                        ),
+                        p,
+                    );
                 }
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1889,18 +2207,19 @@ fn render_totp_card(
 
         if let Ok(code) = &code {
             ui.horizontal(|ui| {
-                if button(ui, "复制验证码", p, ButtonKind::Primary).clicked() {
+                if button(ui, crate::i18n::tr("复制验证码"), p, ButtonKind::Primary).clicked()
+                {
                     actions.push(DetailAction::Copy {
                         text: code.code.clone(),
-                        label: "验证码",
+                        label: crate::i18n::tr("验证码"),
                     });
                 }
                 if link_button(
                     ui,
                     if state.show_totp_secret {
-                        "隐藏密钥"
+                        crate::i18n::tr("隐藏密钥")
                     } else {
-                        "查看密钥"
+                        crate::i18n::tr("查看密钥")
                     },
                     p,
                 )
@@ -1909,7 +2228,7 @@ fn render_totp_card(
                     state.show_totp_secret = !state.show_totp_secret;
                 }
             });
-        } else if button(ui, "编辑验证码", p, ButtonKind::Primary).clicked() {
+        } else if button(ui, crate::i18n::tr("编辑验证码"), p, ButtonKind::Primary).clicked() {
             actions.push(DetailAction::EditTotp(item_id));
         }
 
@@ -1918,7 +2237,11 @@ fn render_totp_card(
             ui.horizontal(|ui| {
                 ui.add_sized(
                     [78.0, 22.0],
-                    egui::Label::new(RichText::new("密钥").size(12.0).color(p.text_secondary)),
+                    egui::Label::new(
+                        RichText::new(crate::i18n::tr("密钥"))
+                            .size(12.0)
+                            .color(p.text_secondary),
+                    ),
                 );
                 ui.add(
                     egui::Label::new(
@@ -1929,10 +2252,10 @@ fn render_totp_card(
                     )
                     .truncate(),
                 );
-                if icon_button(ui, Icon::Copy, "复制密钥", p).clicked() {
+                if icon_button(ui, Icon::Copy, crate::i18n::tr("复制密钥"), p).clicked() {
                     actions.push(DetailAction::Copy {
                         text: totp.secret.clone(),
-                        label: "TOTP 密钥",
+                        label: crate::i18n::tr("TOTP 密钥"),
                     });
                 }
             });
@@ -1941,25 +2264,28 @@ fn render_totp_card(
         divider(ui, p);
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new(format!("恢复码（{}）", totp.recovery_codes.len()))
-                    .size(12.5)
-                    .strong()
-                    .color(p.text),
+                RichText::new(crate::i18n::tf(
+                    "恢复码（{}）",
+                    &[totp.recovery_codes.len().to_string()],
+                ))
+                .size(12.5)
+                .strong()
+                .color(p.text),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if !totp.recovery_codes.is_empty() {
-                    if link_button(ui, "复制全部", p).clicked() {
+                    if link_button(ui, crate::i18n::tr("复制全部"), p).clicked() {
                         actions.push(DetailAction::Copy {
                             text: totp.recovery_codes.join("\n"),
-                            label: "全部恢复码",
+                            label: crate::i18n::tr("全部恢复码"),
                         });
                     }
                     if link_button(
                         ui,
                         if state.reveal_recovery {
-                            "隐藏"
+                            crate::i18n::tr("隐藏")
                         } else {
-                            "显示"
+                            crate::i18n::tr("显示")
                         },
                         p,
                     )
@@ -1967,7 +2293,7 @@ fn render_totp_card(
                     {
                         state.reveal_recovery = !state.reveal_recovery;
                     }
-                    if link_button(ui, "编辑", p).clicked() {
+                    if link_button(ui, crate::i18n::tr("编辑"), p).clicked() {
                         actions.push(DetailAction::EditTotp(item_id));
                     }
                 }
@@ -1976,17 +2302,24 @@ fn render_totp_card(
 
         if totp.recovery_codes.is_empty() {
             ui.label(
-                RichText::new(
+                RichText::new(crate::i18n::tr(
                     "还没有保存恢复码。建议把网站提供的恢复码保存在这里，或生成一组离线备用码。",
-                )
+                ))
                 .size(12.0)
                 .color(p.text_secondary),
             );
             ui.horizontal(|ui| {
-                if button(ui, "编辑并添加", p, ButtonKind::Soft).clicked() {
+                if button(ui, crate::i18n::tr("编辑并添加"), p, ButtonKind::Soft).clicked() {
                     actions.push(DetailAction::EditTotp(item_id));
                 }
-                if button(ui, "生成 10 个备用码", p, ButtonKind::Secondary).clicked() {
+                if button(
+                    ui,
+                    crate::i18n::tr("生成 10 个备用码"),
+                    p,
+                    ButtonKind::Secondary,
+                )
+                .clicked()
+                {
                     actions.push(DetailAction::GenerateRecovery(item_id));
                 }
             });
@@ -2023,11 +2356,17 @@ fn render_totp_card(
                             );
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if state.reveal_recovery
-                                    && icon_button(ui, Icon::Copy, "复制此恢复码", p).clicked()
+                                    && icon_button(
+                                        ui,
+                                        Icon::Copy,
+                                        crate::i18n::tr("复制此恢复码"),
+                                        p,
+                                    )
+                                    .clicked()
                                 {
                                     actions.push(DetailAction::Copy {
                                         text: code.clone(),
-                                        label: "恢复码",
+                                        label: crate::i18n::tr("恢复码"),
                                     });
                                 }
                             });
@@ -2043,24 +2382,30 @@ fn render_add_totp_card(ui: &mut Ui, item_id: Uuid, p: &Palette, actions: &mut V
         ui.horizontal(|ui| {
             let (badge, _) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());
             paint_badge(ui.painter(), badge, Icon::Clock, p.purple);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.label(
-                    RichText::new("添加双重验证（TOTP）")
-                        .size(13.5)
-                        .strong()
-                        .color(p.text),
-                );
-                ui.label(
-                    RichText::new(
-                        "扫描网站提供的二维码，保存恢复码，并每 30/60 秒自动生成 6 位验证码。",
-                    )
-                    .size(12.0)
-                    .color(p.text_secondary),
-                );
-            });
+            let text_w = (ui.available_width() - 140.0).max(160.0);
+            ui.allocate_ui_with_layout(
+                Vec2::new(text_w, 0.0),
+                Layout::top_down(Align::LEFT),
+                |ui| {
+                    ui.set_max_width(text_w);
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(
+                        RichText::new(crate::i18n::tr("添加双重验证（TOTP）"))
+                            .size(13.5)
+                            .strong()
+                            .color(p.text),
+                    );
+                    ui.label(
+                        RichText::new(crate::i18n::tr(
+                            "扫描网站提供的二维码，保存恢复码，并每 30/60 秒自动生成 6 位验证码。",
+                        ))
+                        .size(12.0)
+                        .color(p.text_secondary),
+                    );
+                },
+            );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if button(ui, "扫描二维码", p, ButtonKind::Soft).clicked() {
+                if button(ui, crate::i18n::tr("扫描二维码"), p, ButtonKind::Soft).clicked() {
                     actions.push(DetailAction::EditTotp(item_id));
                 }
             });
@@ -2076,49 +2421,57 @@ fn render_passkey_card(
 ) {
     card_frame(p).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 8.0;
-        section_title(ui, "通行密钥详情", p);
-        key_value(ui, "网站标识", &passkey.rp_id, p);
-        key_value(ui, "网站名称", &passkey.rp_name, p);
-        key_value(ui, "用户名", &passkey.user_name, p);
-        key_value(ui, "显示名称", &passkey.user_display_name, p);
-        key_value(ui, "算法", "ES256（ECDSA P-256 / SHA-256，COSE -7）", p);
+        section_title(ui, crate::i18n::tr("通行密钥详情"), p);
+        key_value(ui, crate::i18n::tr("网站标识"), &passkey.rp_id, p);
+        key_value(ui, crate::i18n::tr("网站名称"), &passkey.rp_name, p);
+        key_value(ui, crate::i18n::tr("用户名"), &passkey.user_name, p);
+        key_value(ui, crate::i18n::tr("显示名称"), &passkey.user_display_name, p);
+        key_value(ui, crate::i18n::tr("算法"), "ES256（ECDSA P-256 / SHA-256，COSE -7）", p);
         key_value(
             ui,
-            "凭据属性",
+            crate::i18n::tr("凭据属性"),
             &format!(
                 "{} · {} · {}",
                 if passkey.discoverable {
-                    "可发现凭据"
+                    crate::i18n::tr("可发现凭据")
                 } else {
-                    "不可发现"
+                    crate::i18n::tr("不可发现")
                 },
                 if passkey.backup_eligible {
-                    "允许备份"
+                    crate::i18n::tr("允许备份")
                 } else {
-                    "不备份"
+                    crate::i18n::tr("不备份")
                 },
                 if passkey.backup_state {
-                    "已备份标记"
+                    crate::i18n::tr("已备份标记")
                 } else {
-                    "未备份标记"
+                    crate::i18n::tr("未备份标记")
                 }
             ),
             p,
         );
-        key_value(ui, "签名计数器", &passkey.sign_count.to_string(), p);
+        key_value(ui, crate::i18n::tr("签名计数器"), &passkey.sign_count.to_string(), p);
         key_value(
             ui,
-            "最近使用",
+            crate::i18n::tr("最近使用"),
             &passkey
                 .last_used_at
                 .map(format_time)
-                .unwrap_or_else(|| "尚未使用".into()),
+                .unwrap_or_else(|| crate::i18n::tr("尚未使用").into()),
             p,
         );
-        copy_value_row(ui, "凭据 ID", &passkey.credential_id_b64, p, actions);
         copy_value_row(
             ui,
-            "公钥 COSE",
+            crate::i18n::tr("凭据 ID"),
+            crate::i18n::tr("凭据 ID"),
+            &passkey.credential_id_b64,
+            p,
+            actions,
+        );
+        copy_value_row(
+            ui,
+            crate::i18n::tr("公钥 COSE"),
+            crate::i18n::tr("公钥"),
             &passkey.public_key_cose_b64,
             p,
             actions,
@@ -2127,7 +2480,7 @@ fn render_passkey_card(
         ui.add_space(2.0);
         info_banner(
             ui,
-            "私钥以加密形式保存在本地保险库中；导出的 .passkey.json 会包含明文私钥。当前版本提供密钥的生成、存储、签名与导入导出；系统密码管理器 / 浏览器自动填充接入需要平台原生适配器。",
+            crate::i18n::tr("私钥以加密形式保存在本地保险库中；导出的 .passkey.json 会包含明文私钥。当前版本提供密钥的生成、存储、签名与导入导出；系统密码管理器 / 浏览器自动填充接入需要平台原生适配器。"),
             p,
         );
     });
@@ -2151,6 +2504,7 @@ fn key_value(ui: &mut Ui, key: &str, value: &str, p: &Palette) {
 fn copy_value_row(
     ui: &mut Ui,
     label: &str,
+    copy_label: &'static str,
     value: &str,
     p: &Palette,
     actions: &mut Vec<DetailAction>,
@@ -2180,14 +2534,10 @@ fn copy_value_row(
                 .on_hover_text(value);
             },
         );
-        if icon_button(ui, Icon::Copy, "复制", p).clicked() {
+        if icon_button(ui, Icon::Copy, crate::i18n::tr("复制"), p).clicked() {
             actions.push(DetailAction::Copy {
                 text: value.to_string(),
-                label: if label.contains("公钥") {
-                    "公钥"
-                } else {
-                    "凭据 ID"
-                },
+                label: copy_label,
             });
         }
     });
@@ -2222,5 +2572,5 @@ fn format_time(unix: i64) -> String {
                 .format("%Y-%m-%d %H:%M")
                 .to_string()
         })
-        .unwrap_or_else(|| "未知时间".into())
+        .unwrap_or_else(|| crate::i18n::tr("未知时间").into())
 }

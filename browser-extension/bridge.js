@@ -6,6 +6,8 @@
   if (globalThis.__keysealBridgeInstalled) return;
   globalThis.__keysealBridgeInstalled = true;
 
+  const T = (zh, ...args) => globalThis.KeysealI18n.t(zh, ...args);
+
   const CHANNEL = "keyseal.webauthn";
   const queue = [];
   let active = null;
@@ -19,22 +21,22 @@
             if (chrome.runtime.lastError) {
               reject({
                 code: "native_unavailable",
-                message: chrome.runtime.lastError.message || "无法连接本地桥接",
+                message: chrome.runtime.lastError.message || T("无法连接本地桥接"),
               });
               return;
             }
             if (!response) {
-              reject({ code: "native_unavailable", message: "本地桥接没有响应" });
+              reject({ code: "native_unavailable", message: T("本地桥接没有响应") });
               return;
             }
             if (response.ok) resolve(response.result);
-            else reject(response.error || { code: "native_error", message: "本地桥接返回错误" });
+            else reject(response.error || { code: "native_error", message: T("本地桥接返回错误") });
           }
         );
       } catch (err) {
         reject({
           code: "native_unavailable",
-          message: err && err.message ? err.message : "扩展上下文不可用，请刷新页面",
+          message: err && err.message ? err.message : T("扩展上下文不可用，请刷新页面"),
         });
       }
     });
@@ -51,7 +53,7 @@
 
   function mapNativeError(err) {
     const code = err && err.code;
-    const message = (err && err.message) || "Keyseal 操作失败";
+    const message = (err && err.message) || T("Keyseal 操作失败");
     if (code === "credential_exists") return { name: "InvalidStateError", message };
     if (code === "invalid_params" || code === "passkey_failed") return { name: "NotSupportedError", message };
     if (code === "forbidden") return { name: "SecurityError", message };
@@ -148,7 +150,7 @@
 
   function cancelActive() {
     if (!active) return;
-    finishError(active, { name: "NotAllowedError", message: "用户取消了通行密钥操作" });
+    finishError(active, { name: "NotAllowedError", message: T("用户取消了通行密钥操作") });
   }
 
   const overlayTemplate = `
@@ -240,36 +242,36 @@
       }
     </style>
     <div class="backdrop">
-      <div class="card" role="dialog" aria-modal="true" aria-label="Keyseal 通行密钥">
+      <div class="card" role="dialog" aria-modal="true" aria-label="${T("Keyseal 通行密钥")}">
         <div class="head">
           <div class="logo">K</div>
           <div>
             <div class="brand-name">Keyseal</div>
-            <div class="brand-sub">通行密钥 · Passkey</div>
+            <div class="brand-sub">${T("通行密钥 · Passkey")}</div>
           </div>
         </div>
         <div class="body">
           <h2 id="title"></h2>
           <p id="desc" class="desc"></p>
-          <div class="meta"><span>网站</span><strong id="site"></strong></div>
+          <div class="meta"><span>${T("网站")}</span><strong id="site"></strong></div>
           <div id="unlockSection" class="section" hidden>
-            <label for="masterPassword">输入主密码以解锁 Keyseal 保险库</label>
-            <input id="masterPassword" type="password" autocomplete="off" placeholder="主密码" />
+            <label for="masterPassword">${T("输入主密码以解锁 Keyseal 保险库")}</label>
+            <input id="masterPassword" type="password" autocomplete="off" placeholder="${T("主密码")}" />
             <div style="margin-top:10px">
-              <button id="unlockButton" class="primary" type="button">解锁</button>
+              <button id="unlockButton" class="primary" type="button">${T("解锁")}</button>
             </div>
           </div>
           <div id="chooseSection" class="section" hidden>
-            <label>选择通行密钥</label>
+            <label>${T("选择通行密钥")}</label>
             <div id="passkeyList" class="list"></div>
           </div>
           <div id="errorBox" class="error" hidden></div>
         </div>
         <div class="foot">
-          <button id="fallbackButton" class="link" type="button">使用系统通行密钥</button>
+          <button id="fallbackButton" class="link" type="button">${T("使用系统通行密钥")}</button>
           <div class="actions">
-            <button id="cancelButton" class="ghost" type="button">取消</button>
-            <button id="confirmButton" class="primary" type="button" hidden>继续</button>
+            <button id="cancelButton" class="ghost" type="button">${T("取消")}</button>
+            <button id="confirmButton" class="primary" type="button" hidden>${T("继续")}</button>
           </div>
         </div>
       </div>
@@ -291,7 +293,7 @@
     ui.cancelButton.disabled = busy;
     ui.fallbackButton.disabled = busy;
     ui.password.disabled = busy;
-    ui.confirmButton.textContent = busy ? "处理中…" : req.confirmLabel || "继续";
+    ui.confirmButton.textContent = busy ? T("处理中…") : req.confirmLabel || T("继续");
   }
 
   function createOverlay(req) {
@@ -341,8 +343,8 @@
   function showUnlock(req, message) {
     if (!req.ui) return;
     const ui = req.ui;
-    ui.title.textContent = req.kind === "create" ? "创建通行密钥" : "使用通行密钥";
-    ui.desc.textContent = `为 ${req.options.rp_id} 验证身份后继续。`;
+    ui.title.textContent = req.kind === "create" ? T("创建通行密钥") : T("使用通行密钥");
+    ui.desc.textContent = T("为 {} 验证身份后继续。", req.options.rp_id);
     ui.unlockSection.hidden = false;
     ui.chooseSection.hidden = true;
     ui.confirmButton.hidden = true;
@@ -375,7 +377,7 @@
       text.className = "row-text";
       const title = document.createElement("div");
       title.className = "row-title";
-      title.textContent = item.title || item.rp_name || item.rp_id || "通行密钥";
+      title.textContent = item.title || item.rp_name || item.rp_id || T("通行密钥");
       const sub = document.createElement("div");
       sub.className = "row-sub";
       sub.textContent =
@@ -389,7 +391,7 @@
     req.canConfirm = items.length > 0;
     ui.chooseSection.hidden = items.length === 0;
     ui.confirmButton.hidden = false;
-    ui.confirmLabel = "使用所选通行密钥";
+    ui.confirmLabel = T("使用所选通行密钥");
     setBusy(req, false);
     ui.confirmButton.focus();
   }
@@ -401,22 +403,22 @@
     ui.confirmButton.hidden = false;
     req.unlocked = true;
     if (req.kind === "create") {
-      ui.title.textContent = "创建通行密钥";
+      ui.title.textContent = T("创建通行密钥");
       const account =
-        req.options.user_display_name || req.options.user_name || "此账号";
-      ui.desc.textContent = `为 ${account} 在 ${req.options.rp_id} 创建并保存通行密钥。`;
+        req.options.user_display_name || req.options.user_name || T("此账号");
+      ui.desc.textContent = T("为 {} 在 {} 创建并保存通行密钥。", account, req.options.rp_id);
       ui.chooseSection.hidden = true;
       req.canConfirm = true;
-      req.confirmLabel = "创建通行密钥";
+      req.confirmLabel = T("创建通行密钥");
       showError(req, message || "");
       setBusy(req, false);
       ui.confirmButton.focus();
       return;
     }
 
-    ui.title.textContent = "使用通行密钥";
-    ui.desc.textContent = `选择要用于 ${req.options.rp_id} 的通行密钥。`;
-    req.confirmLabel = "使用所选通行密钥";
+    ui.title.textContent = T("使用通行密钥");
+    ui.desc.textContent = T("选择要用于 {} 的通行密钥。", req.options.rp_id);
+    req.confirmLabel = T("使用所选通行密钥");
     req.canConfirm = false;
     setBusy(req, false);
     let list;
@@ -444,7 +446,7 @@
     if (!sameActive(req) || req.busy) return;
     const password = req.ui.password.value;
     if (!password) {
-      showError(req, "请输入主密码");
+      showError(req, T("请输入主密码"));
       return;
     }
     setBusy(req, true);
@@ -458,7 +460,7 @@
     } catch (err) {
       if (!sameActive(req)) return;
       setBusy(req, false);
-      showError(req, (err && err.message) || "解锁失败");
+      showError(req, (err && err.message) || T("解锁失败"));
       req.ui.password.focus();
       req.ui.password.select();
     }
@@ -500,7 +502,7 @@
       }
 
       if (!req.selected) {
-        showError(req, "请选择一个通行密钥");
+        showError(req, T("请选择一个通行密钥"));
         return;
       }
       clientDataJSON = JSON.stringify({
@@ -513,7 +515,7 @@
       if (!globalThis.crypto || !crypto.subtle) {
         finishError(req, {
           name: "NotAllowedError",
-          message: "当前页面不是安全上下文，无法计算 WebAuthn 摘要",
+          message: T("当前页面不是安全上下文，无法计算 WebAuthn 摘要"),
         });
         return;
       }
@@ -539,9 +541,9 @@
       if (!sameActive(req)) return;
       setBusy(req, false);
       if (err && err.code === "locked") {
-        showUnlock(req, err.message || "保险库已锁定");
+        showUnlock(req, err.message || T("保险库已锁定"));
       } else {
-        showError(req, (err && err.message) || "通行密钥操作失败");
+        showError(req, (err && err.message) || T("通行密钥操作失败"));
       }
     }
   }
@@ -566,14 +568,14 @@
     req.canConfirm = false;
     req.unlocked = false;
     req.selected = null;
-    req.confirmLabel = "继续";
+    req.confirmLabel = T("继续");
     active = req;
     try {
       req.ui = createOverlay(req);
     } catch (err) {
       finishError(req, {
         name: "NotAllowedError",
-        message: (err && err.message) || "无法显示 Keyseal 通行密钥对话框",
+        message: (err && err.message) || T("无法显示 Keyseal 通行密钥对话框"),
       });
       return;
     }
@@ -589,11 +591,11 @@
     while (!active && queue.length > 0) {
       const req = queue.shift();
       if (!req.options) {
-        requestError(req, "NotSupportedError", "通行密钥请求参数无效");
+        requestError(req, "NotSupportedError", T("通行密钥请求参数无效"));
         continue;
       }
       if (!rpAllowed(req.options.rp_id)) {
-        requestError(req, "SecurityError", "通行密钥的网站标识与当前页面不匹配");
+        requestError(req, "SecurityError", T("通行密钥的网站标识与当前页面不匹配"));
         continue;
       }
       if (req.kind === "create") {
@@ -601,7 +603,7 @@
           (param) => param.type === "public-key" && param.alg === -7
         );
         if (!supportsEs256) {
-          requestError(req, "NotSupportedError", "Keyseal 仅支持 ES256（-7）通行密钥");
+          requestError(req, "NotSupportedError", T("Keyseal 仅支持 ES256（-7）通行密钥"));
           continue;
         }
       }

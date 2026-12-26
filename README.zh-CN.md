@@ -164,8 +164,19 @@ cargo run --release -p keyseal-cred-demo
 - 主密码通过 **Argon2id**（19 MiB、2 轮、1 并行度、16 字节随机盐）派生 256 位密钥；数据使用 **XChaCha20-Poly1305** 加密（24 字节随机 nonce）。
 - 原子写入（临时文件 + `sync_all` + 替换），Unix 上权限 `0600`；错误主密码或密文篡改统一失败。
 - 派生密钥使用 `Zeroizing`；锁定/退出清零；剪贴板自动清除（仅当内容仍是本次复制值）；闲置自动锁定。
-- 不包含任何网络请求或云同步；浏览器扩展只与 `com.keyseal.native` 本机进程通信。
+- 不包含云同步、遥测或后台联网；浏览器扩展只与 `com.keyseal.native` 本机进程通信。唯一的可选网络请求是「设置 → 软件更新 → 检查更新」访问 GitHub Releases API，不上传保险库或主密码。
 - 修改了应用名与标识：数据目录、环境变量、保险库扩展名统一为 Keyseal（旧 `Passwords` 数据不自动迁移）。
+- 无边框自定义标题栏，带最小化、放大/还原、关闭三个按钮；拖动标题栏移动窗口，双击标题栏切换最大化。
+
+### 软件更新
+- 内置基于 GitHub Releases 的版本更新检测，不需要独立更新服务器，不会自动下载或安装。
+- **稳定版**通道（默认）只接收纯版本号 tag（如 `v0.2.0`）；**测试版**通道还会接收 tag 含 `alpha` / `beta` 的预发布版本（草稿发布始终忽略）。
+- 在「设置 → 软件更新」选择通道并点击「检查更新」；界面会显示新版本号、发布名称、发布时间、Release Notes 摘要与 GitHub Release 页面链接。
+- 仓库目前为私有，启动前需设置环境变量 `KEYSEAL_GITHUB_TOKEN`（具有 `Contents: Read` 权限）；Token 只从环境读取，不写入保险库或 `config.json`。仓库公开后无需 Token。
+- 版本比较遵循语义化版本优先级，单元测试位于 `crates/keyseal-desktop/src/update.rs`。
+
+### 界面语言
+- 「设置 → 外观 → 语言」可在简体中文与 English 之间切换，保存到 `config.json`（`language` 字段）；浏览器扩展跟随浏览器界面语言（`_locales/en`、`_locales/zh_CN`）。英文 README 的截图均为英文界面。
 
 ### 剪贴板二维码的典型用法
 1. 截图包含二维码的区域；
@@ -296,6 +307,9 @@ cargo build -p keyseal-desktop -p keyseal-native-host
 ```
 keyseal/
 ├── Cargo.toml                            # Cargo workspace
+├── .github/workflows/
+│   ├── release-stable.yml                # vX.Y.Z tag → 正式 Release
+│   └── release-prerelease.yml            # 含 alpha/beta 的 tag → Pre-release
 ├── assets/
 │   ├── demo/totp-demo.png                # 公开测试二维码（勿用于真实账号）
 │   └── fonts/NotoSansSC-Regular.otf + OFL.txt
@@ -314,6 +328,8 @@ keyseal/
 │   ├── keyseal-win-provider/             # Windows Credential Provider COM DLL（CredUI）
 │   └── keyseal-cred-demo/                # Credential UI 验收小程序
 ├── browser-extension/                    # Manifest V3 扩展（Chrome / Edge / Brave / Chromium）
+│   ├── i18n.js                           # 中英文文案（跟随浏览器语言）
+│   ├── _locales/                         # 扩展名称与描述多语言
 │   ├── page.js                           # 页面主世界：拦截 WebAuthn create/get
 │   ├── bridge.js                         # 隔离世界：Keyseal 弹窗、解锁/选择/确认、原生桥接调用
 │   ├── content.js                        # 隔离世界：密码/OTP 填充与 TOTP 浮标

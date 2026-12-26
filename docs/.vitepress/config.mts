@@ -56,6 +56,7 @@ export default defineConfig({
           text: '安全与维护',
           items: [
             { text: '备份、恢复与迁移', link: '/guide/backup' },
+            { text: '软件更新', link: '/guide/updates' },
             { text: '安全模型与隐私', link: '/guide/security' },
             { text: '平台与浏览器支持', link: '/guide/platform-support' },
             { text: 'Windows Credential Provider', link: '/guide/windows-credential-provider' },
@@ -72,6 +73,7 @@ export default defineConfig({
             { text: '架构与代码结构', link: '/dev/architecture' },
             { text: 'Native Host 协议', link: '/dev/native-host-protocol' },
             { text: '构建与测试', link: '/dev/testing' },
+            { text: '发布流程与 CI', link: '/dev/release' },
             { text: '文档站开发', link: '/dev/docs' },
             { text: '路线图与移动端扩展', link: '/dev/roadmap' }
           ]

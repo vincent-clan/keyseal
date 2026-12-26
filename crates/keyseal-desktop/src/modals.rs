@@ -14,8 +14,9 @@ use keyseal_core::{
 use uuid::Uuid;
 use zeroize::Zeroize;
 
-use crate::app::KeysealApp;
-use crate::theme::{self, Palette, ThemePref};
+use crate::app::{KeysealApp, UpdateState};
+use crate::theme::{self, Palette, ThemePref, UpdateChannel};
+use crate::update::{current_version, UpdateError};
 use crate::widgets::{
     button, button_with, error_banner, field_label, form_row, icon_button, info_banner,
     link_button, paint_badge, paint_qr, section_label, success_banner, text_area, text_field,
@@ -302,12 +303,12 @@ impl TotpForm {
         self.info = Some(format!(
             "{source}：{} / {}",
             if config.issuer.is_empty() {
-                "未命名"
+                crate::i18n::tr("未命名")
             } else {
                 &config.issuer
             },
             if config.account.is_empty() {
-                "未填写账号"
+                crate::i18n::tr("未填写账号")
             } else {
                 &config.account
             }
@@ -338,13 +339,15 @@ impl PasswordGeneratorForm {
                 self.value = value;
                 self.error = None;
             }
-            Err(err) => self.error = Some(err.to_string()),
+            Err(err) => self.error = Some(crate::i18n::tr_owned(err.to_string())),
         }
     }
 }
 
 pub struct SettingsForm {
     pub theme: ThemePref,
+    pub language: crate::i18n::LanguagePref,
+    pub update_channel: UpdateChannel,
     pub auto_lock_minutes: u32,
     pub clipboard_clear_seconds: u32,
     pub current_pw: String,
@@ -365,6 +368,8 @@ impl SettingsForm {
             .unwrap_or_default();
         Self {
             theme: app.prefs.theme,
+            language: app.prefs.language,
+            update_channel: app.prefs.update_channel,
             auto_lock_minutes: settings.auto_lock_minutes,
             clipboard_clear_seconds: settings.clipboard_clear_seconds,
             current_pw: String::new(),
@@ -380,7 +385,7 @@ impl SettingsForm {
 
 pub fn password_strength(password: &str) -> (u8, &'static str) {
     if password.is_empty() {
-        return (0, "未输入");
+        return (0, crate::i18n::tr("未输入"));
     }
     let len = password.chars().count();
     let lower = password.chars().any(|c| c.is_ascii_lowercase());
@@ -406,11 +411,11 @@ pub fn password_strength(password: &str) -> (u8, &'static str) {
     }
     let score = score.min(4);
     let label = match score {
-        0 => "太短",
-        1 => "较弱",
-        2 => "一般",
-        3 => "强",
-        _ => "很强",
+        0 => crate::i18n::tr("太短"),
+        1 => crate::i18n::tr("较弱"),
+        2 => crate::i18n::tr("一般"),
+        3 => crate::i18n::tr("强"),
+        _ => crate::i18n::tr("很强"),
     };
     (score, label)
 }
@@ -440,7 +445,7 @@ fn modal_header(ui: &mut Ui, title: &str, p: &Palette) -> bool {
     ui.horizontal(|ui| {
         ui.label(RichText::new(title).size(20.0).strong().color(p.text));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if icon_button(ui, Icon::Close, "关闭", p).clicked() {
+            if icon_button(ui, Icon::Close, crate::i18n::tr("关闭"), p).clicked() {
                 close = true;
             }
         });
@@ -483,9 +488,9 @@ pub fn login_editor_ui(
     if modal_header(
         ui,
         if editing {
-            "编辑密码"
+            crate::i18n::tr("编辑密码")
         } else {
-            "新建密码"
+            crate::i18n::tr("新建密码")
         },
         p,
     ) {
@@ -493,24 +498,36 @@ pub fn login_editor_ui(
     }
     ui.add_space(2.0);
 
-    form_row(ui, "名称", p, |ui| {
-        text_field(ui, &mut form.title, "例如 GitHub、公司邮箱", false, p);
+    form_row(ui, crate::i18n::tr("名称"), p, |ui| {
+        text_field(
+            ui,
+            &mut form.title,
+            crate::i18n::tr("例如 GitHub、公司邮箱"),
+            false,
+            p,
+        );
     });
-    form_row(ui, "网站", p, |ui| {
+    form_row(ui, crate::i18n::tr("网站"), p, |ui| {
         text_field(ui, &mut form.url, "https://example.com", false, p);
     });
-    form_row(ui, "用户名", p, |ui| {
-        text_field(ui, &mut form.username, "邮箱或用户名", false, p);
+    form_row(ui, crate::i18n::tr("用户名"), p, |ui| {
+        text_field(
+            ui,
+            &mut form.username,
+            crate::i18n::tr("邮箱或用户名"),
+            false,
+            p,
+        );
     });
 
-    field_label(ui, "密码", p);
+    field_label(ui, crate::i18n::tr("密码"), p);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         let field_w = (ui.available_width() - 74.0).max(120.0);
         text_field_width(
             ui,
             &mut form.password,
-            "密码",
+            crate::i18n::tr("密码"),
             !form.show_password,
             p,
             field_w,
@@ -523,9 +540,9 @@ pub fn login_editor_ui(
                 Icon::Eye
             },
             if form.show_password {
-                "隐藏密码"
+                crate::i18n::tr("隐藏密码")
             } else {
-                "显示密码"
+                crate::i18n::tr("显示密码")
             },
             p,
         )
@@ -533,7 +550,7 @@ pub fn login_editor_ui(
         {
             form.show_password = !form.show_password;
         }
-        if button(ui, "生成", p, ButtonKind::Soft).clicked() {
+        if button(ui, crate::i18n::tr("生成"), p, ButtonKind::Soft).clicked() {
             form.generator_open = !form.generator_open;
         }
     });
@@ -549,13 +566,13 @@ pub fn login_editor_ui(
                 ui.set_width((ui.available_width() - 24.0).max(100.0));
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("密码生成器")
+                        RichText::new(crate::i18n::tr("密码生成器"))
                             .size(12.5)
                             .strong()
                             .color(p.text),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if link_button(ui, "收起", p).clicked() {
+                        if link_button(ui, crate::i18n::tr("收起"), p).clicked() {
                             form.generator_open = false;
                         }
                     });
@@ -563,7 +580,7 @@ pub fn login_editor_ui(
                 ui.spacing_mut().slider_width = 260.0;
                 ui.add(
                     egui::Slider::new(&mut form.generator.length, 8..=64)
-                        .text("长度")
+                        .text(crate::i18n::tr("长度"))
                         .trailing_fill(true),
                 );
                 ui.horizontal_wrapped(|ui| {
@@ -573,7 +590,8 @@ pub fn login_editor_ui(
                     ui.checkbox(&mut form.generator.symbols, "!@#");
                 });
                 ui.horizontal(|ui| {
-                    if button(ui, "生成并填入", p, ButtonKind::Soft).clicked() {
+                    if button(ui, crate::i18n::tr("生成并填入"), p, ButtonKind::Soft).clicked()
+                    {
                         match generate_password(&form.generator) {
                             Ok(value) => {
                                 form.password = value;
@@ -581,15 +599,21 @@ pub fn login_editor_ui(
                                 form.generator_open = false;
                                 form.error = None;
                             }
-                            Err(err) => form.error = Some(err.to_string()),
+                            Err(err) => form.error = Some(crate::i18n::tr_owned(err.to_string())),
                         }
                     }
                 });
             });
     }
 
-    form_row(ui, "备注", p, |ui| {
-        text_area(ui, &mut form.notes, "仅自己可见的备注", 3, p);
+    form_row(ui, crate::i18n::tr("备注"), p, |ui| {
+        text_area(
+            ui,
+            &mut form.notes,
+            crate::i18n::tr("仅自己可见的备注"),
+            3,
+            p,
+        );
     });
 
     if let Some(error) = &form.error {
@@ -597,7 +621,13 @@ pub fn login_editor_ui(
     }
     ui.add_space(2.0);
     let ctrl_enter = ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter));
-    let (cancel, save) = footer_buttons(ui, "取消", "保存", ButtonKind::Primary, p);
+    let (cancel, save) = footer_buttons(
+        ui,
+        crate::i18n::tr("取消"),
+        crate::i18n::tr("保存"),
+        ButtonKind::Primary,
+        p,
+    );
     if cancel {
         outcome = ModalOutcome::Close;
     }
@@ -611,7 +641,7 @@ pub fn login_editor_ui(
 
 pub fn commit_login(app: &mut KeysealApp, form: &mut LoginForm) -> bool {
     if form.title.trim().is_empty() {
-        form.error = Some("请输入名称".into());
+        form.error = Some(crate::i18n::tr("请输入名称").into());
         return false;
     }
     let existing = form
@@ -624,7 +654,7 @@ pub fn commit_login(app: &mut KeysealApp, form: &mut LoginForm) -> bool {
         None => Item::new_login("", "", "", "", ""),
     };
     if item.login().is_none() {
-        form.error = Some("所选项目不是密码条目".into());
+        form.error = Some(crate::i18n::tr("所选项目不是密码条目").into());
         return false;
     }
     item.title = form.title.trim().to_string();
@@ -638,7 +668,7 @@ pub fn commit_login(app: &mut KeysealApp, form: &mut LoginForm) -> bool {
     item.touch();
     let id = item.id;
     let Some(session) = app.session.as_mut() else {
-        form.error = Some("保险库已锁定".into());
+        form.error = Some(crate::i18n::tr("保险库已锁定").into());
         return false;
     };
     session.vault_mut().upsert(item);
@@ -646,13 +676,13 @@ pub fn commit_login(app: &mut KeysealApp, form: &mut LoginForm) -> bool {
         app.selected = Some(id);
         app.detail = Default::default();
         app.toast_success(if editing {
-            "已保存更改"
+            crate::i18n::tr("已保存更改")
         } else {
-            "已保存密码"
+            crate::i18n::tr("已保存密码")
         });
         true
     } else {
-        form.error = Some("无法写入保险库文件".into());
+        form.error = Some(crate::i18n::tr("无法写入保险库文件").into());
         false
     }
 }
@@ -669,9 +699,9 @@ pub fn passkey_editor_ui(
     if modal_header(
         ui,
         if editing {
-            "编辑通行密钥"
+            crate::i18n::tr("编辑通行密钥")
         } else {
-            "新建通行密钥"
+            crate::i18n::tr("新建通行密钥")
         },
         p,
     ) {
@@ -679,11 +709,21 @@ pub fn passkey_editor_ui(
     }
     ui.add_space(2.0);
 
-    form_row(ui, "名称", p, |ui| {
-        text_field(ui, &mut form.title, "例如 GitHub 通行密钥", false, p);
+    form_row(ui, crate::i18n::tr("名称"), p, |ui| {
+        text_field(
+            ui,
+            &mut form.title,
+            crate::i18n::tr("例如 GitHub 通行密钥"),
+            false,
+            p,
+        );
     });
     if editing {
-        field_label(ui, "网站标识（Relying Party ID，创建后不可更改）", p);
+        field_label(
+            ui,
+            crate::i18n::tr("网站标识（Relying Party ID，创建后不可更改）"),
+            p,
+        );
         Frame::new()
             .fill(p.card)
             .corner_radius(10.0)
@@ -697,18 +737,47 @@ pub fn passkey_editor_ui(
                 );
             });
     } else {
-        form_row(ui, "网站标识（Relying Party ID）", p, |ui| {
-            text_field(ui, &mut form.rp_id, "例如 github.com", false, p);
-        });
+        form_row(
+            ui,
+            crate::i18n::tr("网站标识（Relying Party ID）"),
+            p,
+            |ui| {
+                text_field(
+                    ui,
+                    &mut form.rp_id,
+                    crate::i18n::tr("例如 github.com"),
+                    false,
+                    p,
+                );
+            },
+        );
     }
-    form_row(ui, "网站显示名称", p, |ui| {
-        text_field(ui, &mut form.rp_name, "例如 GitHub", false, p);
+    form_row(ui, crate::i18n::tr("网站显示名称"), p, |ui| {
+        text_field(
+            ui,
+            &mut form.rp_name,
+            crate::i18n::tr("例如 GitHub"),
+            false,
+            p,
+        );
     });
-    form_row(ui, "用户名", p, |ui| {
-        text_field(ui, &mut form.user_name, "账号名称或邮箱", false, p);
+    form_row(ui, crate::i18n::tr("用户名"), p, |ui| {
+        text_field(
+            ui,
+            &mut form.user_name,
+            crate::i18n::tr("账号名称或邮箱"),
+            false,
+            p,
+        );
     });
-    form_row(ui, "显示名称（可选）", p, |ui| {
-        text_field(ui, &mut form.user_display_name, "例如 Alice", false, p);
+    form_row(ui, crate::i18n::tr("显示名称（可选）"), p, |ui| {
+        text_field(
+            ui,
+            &mut form.user_display_name,
+            crate::i18n::tr("例如 Alice"),
+            false,
+            p,
+        );
     });
 
     if !editing {
@@ -721,23 +790,29 @@ pub fn passkey_editor_ui(
                 ui.set_width((ui.available_width() - 24.0).max(100.0));
                 option_row(
                     ui,
-                    "可发现凭据（Discoverable）",
-                    "凭据 ID 与用户信息保存在密钥本身，可免用户名登录",
+                    crate::i18n::tr("可发现凭据（Discoverable）"),
+                    crate::i18n::tr("凭据 ID 与用户信息保存在密钥本身，可免用户名登录"),
                     &mut form.discoverable,
                     p,
                 );
                 option_row(
                     ui,
-                    "允许云备份（Backup Eligible）",
-                    "标记为可同步到用户的密码管理器（是否同步由系统决定）",
+                    crate::i18n::tr("允许云备份（Backup Eligible）"),
+                    crate::i18n::tr("标记为可同步到用户的密码管理器（是否同步由系统决定）"),
                     &mut form.backup_eligible,
                     p,
                 );
             });
     }
 
-    form_row(ui, "备注", p, |ui| {
-        text_area(ui, &mut form.notes, "仅自己可见的备注", 2, p);
+    form_row(ui, crate::i18n::tr("备注"), p, |ui| {
+        text_area(
+            ui,
+            &mut form.notes,
+            crate::i18n::tr("仅自己可见的备注"),
+            2,
+            p,
+        );
     });
 
     if let Some(error) = &form.error {
@@ -746,8 +821,12 @@ pub fn passkey_editor_ui(
     let ctrl_enter = ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter));
     let (cancel, save) = footer_buttons(
         ui,
-        "取消",
-        if editing { "保存" } else { "生成并保存" },
+        crate::i18n::tr("取消"),
+        if editing {
+            crate::i18n::tr("保存")
+        } else {
+            crate::i18n::tr("生成并保存")
+        },
         ButtonKind::Primary,
         p,
     );
@@ -777,7 +856,7 @@ fn option_row(ui: &mut Ui, title: &str, desc: &str, value: &mut bool, p: &Palett
 
 pub fn commit_passkey(app: &mut KeysealApp, form: &mut PasskeyForm) -> bool {
     if form.user_name.trim().is_empty() {
-        form.error = Some("请输入用户名".into());
+        form.error = Some(crate::i18n::tr("请输入用户名").into());
         return false;
     }
     let editing = form.id.is_some();
@@ -795,7 +874,7 @@ pub fn commit_passkey(app: &mut KeysealApp, form: &mut PasskeyForm) -> bool {
             form.user_display_name.trim().to_string()
         };
         if let Err(err) = passkey.validate() {
-            form.error = Some(err.to_string());
+            form.error = Some(crate::i18n::tr_owned(err.to_string()));
             return false;
         }
         let mut item = form
@@ -823,7 +902,7 @@ pub fn commit_passkey(app: &mut KeysealApp, form: &mut PasskeyForm) -> bool {
         ) {
             Ok(passkey) => passkey,
             Err(err) => {
-                form.error = Some(err.to_string());
+                form.error = Some(crate::i18n::tr_owned(err.to_string()));
                 return false;
             }
         };
@@ -834,7 +913,7 @@ pub fn commit_passkey(app: &mut KeysealApp, form: &mut PasskeyForm) -> bool {
     item.touch();
     let id = item.id;
     let Some(session) = app.session.as_mut() else {
-        form.error = Some("保险库已锁定".into());
+        form.error = Some(crate::i18n::tr("保险库已锁定").into());
         return false;
     };
     session.vault_mut().upsert(item);
@@ -842,13 +921,13 @@ pub fn commit_passkey(app: &mut KeysealApp, form: &mut PasskeyForm) -> bool {
         app.selected = Some(id);
         app.detail = Default::default();
         app.toast_success(if editing {
-            "已保存通行密钥更改"
+            crate::i18n::tr("已保存通行密钥更改")
         } else {
-            "已生成并保存通行密钥"
+            crate::i18n::tr("已生成并保存通行密钥")
         });
         true
     } else {
-        form.error = Some("无法写入保险库文件".into());
+        form.error = Some(crate::i18n::tr("无法写入保险库文件").into());
         false
     }
 }
@@ -865,26 +944,44 @@ pub fn note_editor_ui(
     if modal_header(
         ui,
         if editing {
-            "编辑安全笔记"
+            crate::i18n::tr("编辑安全笔记")
         } else {
-            "新建安全笔记"
+            crate::i18n::tr("新建安全笔记")
         },
         p,
     ) {
         return ModalOutcome::Close;
     }
     ui.add_space(2.0);
-    form_row(ui, "名称", p, |ui| {
-        text_field(ui, &mut form.title, "例如 恢复码、软件许可证", false, p);
+    form_row(ui, crate::i18n::tr("名称"), p, |ui| {
+        text_field(
+            ui,
+            &mut form.title,
+            crate::i18n::tr("例如 恢复码、软件许可证"),
+            false,
+            p,
+        );
     });
-    form_row(ui, "内容", p, |ui| {
-        text_area(ui, &mut form.content, "笔记内容会随保险库一起加密", 10, p);
+    form_row(ui, crate::i18n::tr("内容"), p, |ui| {
+        text_area(
+            ui,
+            &mut form.content,
+            crate::i18n::tr("笔记内容会随保险库一起加密"),
+            10,
+            p,
+        );
     });
     if let Some(error) = &form.error {
         error_banner(ui, error, p);
     }
     let ctrl_enter = ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter));
-    let (cancel, save) = footer_buttons(ui, "取消", "保存", ButtonKind::Primary, p);
+    let (cancel, save) = footer_buttons(
+        ui,
+        crate::i18n::tr("取消"),
+        crate::i18n::tr("保存"),
+        ButtonKind::Primary,
+        p,
+    );
     if cancel {
         outcome = ModalOutcome::Close;
     }
@@ -898,7 +995,7 @@ pub fn note_editor_ui(
 
 pub fn commit_note(app: &mut KeysealApp, form: &mut NoteForm) -> bool {
     if form.title.trim().is_empty() {
-        form.error = Some("请输入名称".into());
+        form.error = Some(crate::i18n::tr("请输入名称").into());
         return false;
     }
     let editing = form.id.is_some();
@@ -908,7 +1005,7 @@ pub fn commit_note(app: &mut KeysealApp, form: &mut NoteForm) -> bool {
         .cloned()
         .unwrap_or_else(|| Item::new_note("", ""));
     if item.note().is_none() {
-        form.error = Some("所选项目不是安全笔记".into());
+        form.error = Some(crate::i18n::tr("所选项目不是安全笔记").into());
         return false;
     }
     item.title = form.title.trim().to_string();
@@ -919,7 +1016,7 @@ pub fn commit_note(app: &mut KeysealApp, form: &mut NoteForm) -> bool {
     item.touch();
     let id = item.id;
     let Some(session) = app.session.as_mut() else {
-        form.error = Some("保险库已锁定".into());
+        form.error = Some(crate::i18n::tr("保险库已锁定").into());
         return false;
     };
     session.vault_mut().upsert(item);
@@ -927,13 +1024,13 @@ pub fn commit_note(app: &mut KeysealApp, form: &mut NoteForm) -> bool {
         app.selected = Some(id);
         app.detail = Default::default();
         app.toast_success(if editing {
-            "已保存更改"
+            crate::i18n::tr("已保存更改")
         } else {
-            "已保存安全笔记"
+            crate::i18n::tr("已保存安全笔记")
         });
         true
     } else {
-        form.error = Some("无法写入保险库文件".into());
+        form.error = Some(crate::i18n::tr("无法写入保险库文件").into());
         false
     }
 }
@@ -949,9 +1046,9 @@ pub fn totp_editor_ui(
     ui.set_width(560.0);
     ui.set_min_height(max_h + 96.0);
     let title = match (form.target, form.editing) {
-        (TotpTarget::NewLogin, _) => "添加验证码",
-        (TotpTarget::Existing(_), true) => "编辑验证码",
-        (TotpTarget::Existing(_), false) => "添加验证码",
+        (TotpTarget::NewLogin, _) => crate::i18n::tr("添加验证码"),
+        (TotpTarget::Existing(_), true) => crate::i18n::tr("编辑验证码"),
+        (TotpTarget::Existing(_), false) => crate::i18n::tr("添加验证码"),
     };
     if modal_header(ui, title, p) {
         return ModalOutcome::Close;
@@ -964,8 +1061,8 @@ pub fn totp_editor_ui(
             ui.set_width(560.0);
 
             if matches!(form.target, TotpTarget::NewLogin) {
-                form_row(ui, "名称（可选）", p, |ui| {
-                    text_field(ui, &mut form.new_title, "默认使用签发方与账号", false, p);
+                form_row(ui, crate::i18n::tr("名称（可选）"), p, |ui| {
+                    text_field(ui, &mut form.new_title, crate::i18n::tr("默认使用签发方与账号"), false, p);
                 });
             }
 
@@ -977,22 +1074,22 @@ pub fn totp_editor_ui(
                 .show(ui, |ui| {
                     ui.set_width((ui.available_width() - 28.0).max(100.0));
                     ui.label(
-                        RichText::new("扫描 / 导入二维码")
+                        RichText::new(crate::i18n::tr("扫描 / 导入二维码"))
                             .size(13.0)
                             .strong()
                             .color(p.text),
                     );
                     ui.label(
-                        RichText::new("选择网站保存的二维码图片，或先截图再点“从剪贴板识别”。也可以直接粘贴 otpauth:// 链接。")
+                        RichText::new(crate::i18n::tr("选择网站保存的二维码图片，或先截图再点“从剪贴板识别”。也可以直接粘贴 otpauth:// 链接。"))
                             .size(11.5)
                             .color(p.text_secondary),
                     );
                     ui.add_space(2.0);
                     ui.horizontal(|ui| {
-                        if button(ui, "选择二维码图片…", p, ButtonKind::Soft).clicked() {
+                        if button(ui, crate::i18n::tr("选择二维码图片…"), p, ButtonKind::Soft).clicked() {
                             scan_qr_file(form);
                         }
-                        if button(ui, "从剪贴板识别", p, ButtonKind::Soft).clicked() {
+                        if button(ui, crate::i18n::tr("从剪贴板识别"), p, ButtonKind::Soft).clicked() {
                             scan_qr_clipboard(form);
                         }
                     });
@@ -1007,10 +1104,10 @@ pub fn totp_editor_ui(
                             p,
                             w,
                         );
-                        if button(ui, "解析链接", p, ButtonKind::Secondary).clicked() {
+                        if button(ui, crate::i18n::tr("解析链接"), p, ButtonKind::Secondary).clicked() {
                             match TotpConfig::from_otpauth_uri(&form.uri_input) {
-                                Ok(config) => form.apply_config(&config, "已解析 otpauth 链接"),
-                                Err(err) => form.error = Some(err.to_string()),
+                                Ok(config) => form.apply_config(&config, crate::i18n::tr("已解析 otpauth 链接")),
+                                Err(err) => form.error = Some(crate::i18n::tr_owned(err.to_string())),
                             }
                         }
                     });
@@ -1022,15 +1119,15 @@ pub fn totp_editor_ui(
 
             ui.add_space(2.0);
             ui.columns(2, |cols| {
-                form_row(&mut cols[0], "签发方", p, |ui| {
-                    text_field(ui, &mut form.issuer, "例如 GitHub", false, p);
+                form_row(&mut cols[0], crate::i18n::tr("签发方"), p, |ui| {
+                    text_field(ui, &mut form.issuer, crate::i18n::tr("例如 GitHub"), false, p);
                 });
-                form_row(&mut cols[1], "账号", p, |ui| {
-                    text_field(ui, &mut form.account, "邮箱或用户名", false, p);
+                form_row(&mut cols[1], crate::i18n::tr("账号"), p, |ui| {
+                    text_field(ui, &mut form.account, crate::i18n::tr("邮箱或用户名"), false, p);
                 });
             });
 
-            field_label(ui, "密钥（Base32）", p);
+            field_label(ui, crate::i18n::tr("密钥（Base32）"), p);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let w = (ui.available_width() - 36.0).max(120.0);
@@ -1043,9 +1140,9 @@ pub fn totp_editor_ui(
                         Icon::Eye
                     },
                     if form.show_secret {
-                        "隐藏密钥"
+                        crate::i18n::tr("隐藏密钥")
                     } else {
-                        "显示密钥"
+                        crate::i18n::tr("显示密钥")
                     },
                     p,
                 )
@@ -1061,7 +1158,7 @@ pub fn totp_editor_ui(
                     cols[1].available_width(),
                     cols[2].available_width(),
                 ];
-                form_row(&mut cols[0], "哈希算法", p, |ui| {
+                form_row(&mut cols[0], crate::i18n::tr("哈希算法"), p, |ui| {
                     ComboBox::from_id_salt("totp-algorithm")
                         .width(col_widths[0])
                         .selected_text(form.algorithm.as_str())
@@ -1075,21 +1172,21 @@ pub fn totp_editor_ui(
                             }
                         });
                 });
-                form_row(&mut cols[1], "位数", p, |ui| {
+                form_row(&mut cols[1], crate::i18n::tr("位数"), p, |ui| {
                     ComboBox::from_id_salt("totp-digits")
                         .width(col_widths[1])
-                        .selected_text(format!("{} 位", form.digits))
+                        .selected_text(crate::i18n::tf("{} 位", &[form.digits.to_string()]))
                         .show_ui(ui, |ui| {
                             for digits in [6u8, 7, 8] {
                                 ui.selectable_value(
                                     &mut form.digits,
                                     digits,
-                                    format!("{digits} 位"),
+                                    crate::i18n::tf("{} 位", &[digits.to_string()]),
                                 );
                             }
                         });
                 });
-                form_row(&mut cols[2], "刷新周期", p, |ui| {
+                form_row(&mut cols[2], crate::i18n::tr("刷新周期"), p, |ui| {
                     let mut periods = vec![15u64, 30, 60, 120];
                     if !periods.contains(&form.period) {
                         periods.push(form.period);
@@ -1097,13 +1194,13 @@ pub fn totp_editor_ui(
                     }
                     ComboBox::from_id_salt("totp-period")
                         .width(col_widths[2])
-                        .selected_text(format!("{} 秒", form.period))
+                        .selected_text(crate::i18n::tf("{} 秒", &[form.period.to_string()]))
                         .show_ui(ui, |ui| {
                             for period in &periods {
                                 let label = match *period {
-                                    30 => "30 秒（标准）".to_string(),
-                                    60 => "60 秒".to_string(),
-                                    other => format!("{other} 秒"),
+                                    30 => crate::i18n::tr("30 秒（标准）").to_string(),
+                                    60 => crate::i18n::tr("60 秒").to_string(),
+                                    other => crate::i18n::tf("{} 秒", &[other.to_string()]),
                                 };
                                 ui.selectable_value(&mut form.period, *period, label);
                             }
@@ -1111,14 +1208,14 @@ pub fn totp_editor_ui(
                 });
             });
 
-            field_label(ui, "恢复码（可选，每行一个）", p);
+            field_label(ui, crate::i18n::tr("恢复码（可选，每行一个）"), p);
             ui.horizontal(|ui| {
-                if button(ui, "生成 10 个备用码", p, ButtonKind::Soft).clicked() {
+                if button(ui, crate::i18n::tr("生成 10 个备用码"), p, ButtonKind::Soft).clicked() {
                     form.recovery_text = generate_recovery_codes(10).join("\n");
                     form.error = None;
                 }
                 ui.label(
-                    RichText::new("也可以直接粘贴网站提供的恢复码")
+                    RichText::new(crate::i18n::tr("也可以直接粘贴网站提供的恢复码"))
                         .size(11.5)
                         .color(p.text_tertiary),
                 );
@@ -1126,7 +1223,7 @@ pub fn totp_editor_ui(
             text_area(
                 ui,
                 &mut form.recovery_text,
-                "每行一个恢复码，例如 ABCD-EFGH\n生成会替换当前文本",
+                crate::i18n::tr("每行一个恢复码，例如 ABCD-EFGH\n生成会替换当前文本"),
                 4,
                 p,
             );
@@ -1138,11 +1235,17 @@ pub fn totp_editor_ui(
 
     let ctrl_enter = ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter));
     let save_label = if form.editing {
-        "保存"
+        crate::i18n::tr("保存")
     } else {
-        "添加验证码"
+        crate::i18n::tr("添加验证码")
     };
-    let (cancel, save) = footer_buttons(ui, "取消", save_label, ButtonKind::Primary, p);
+    let (cancel, save) = footer_buttons(
+        ui,
+        crate::i18n::tr("取消"),
+        save_label,
+        ButtonKind::Primary,
+        p,
+    );
     if cancel {
         return ModalOutcome::Close;
     }
@@ -1154,15 +1257,18 @@ pub fn totp_editor_ui(
 
 fn scan_qr_file(form: &mut TotpForm) {
     let Some(path) = rfd::FileDialog::new()
-        .set_title("选择 TOTP 二维码图片")
-        .add_filter("图片", &["png", "jpg", "jpeg", "webp", "bmp", "gif"])
+        .set_title(crate::i18n::tr("选择 TOTP 二维码图片"))
+        .add_filter(
+            crate::i18n::tr("图片"),
+            &["png", "jpg", "jpeg", "webp", "bmp", "gif"],
+        )
         .pick_file()
     else {
         return;
     };
     match totp_from_qr_image(&path) {
-        Ok(config) => form.apply_config(&config, "已识别二维码图片"),
-        Err(err) => form.error = Some(err.to_string()),
+        Ok(config) => form.apply_config(&config, crate::i18n::tr("已识别二维码图片")),
+        Err(err) => form.error = Some(crate::i18n::tr_owned(err.to_string())),
     }
 }
 
@@ -1170,16 +1276,21 @@ fn scan_qr_clipboard(form: &mut TotpForm) {
     match arboard::Clipboard::new() {
         Ok(mut clipboard) => match clipboard.get_image() {
             Ok(image) => match totp_from_qr_rgba(image.width, image.height, &image.bytes) {
-                Ok(config) => form.apply_config(&config, "已识别剪贴板图片中的二维码"),
-                Err(err) => form.error = Some(err.to_string()),
+                Ok(config) => {
+                    form.apply_config(&config, crate::i18n::tr("已识别剪贴板图片中的二维码"))
+                }
+                Err(err) => form.error = Some(crate::i18n::tr_owned(err.to_string())),
             },
             Err(_) => {
                 form.error = Some(
-                    "剪贴板里没有图片。请先截图包含二维码的区域，再点击“从剪贴板识别”。".into(),
+                    crate::i18n::tr(
+                        "剪贴板里没有图片。请先截图包含二维码的区域，再点击“从剪贴板识别”。",
+                    )
+                    .into(),
                 )
             }
         },
-        Err(_) => form.error = Some("无法访问系统剪贴板".into()),
+        Err(_) => form.error = Some(crate::i18n::tr("无法访问系统剪贴板").into()),
     }
 }
 
@@ -1191,21 +1302,21 @@ fn parse_recovery_codes(text: &str) -> Result<Vec<String>, String> {
             continue;
         }
         if code.chars().count() > 128 {
-            return Err("单条恢复码过长".into());
+            return Err(crate::i18n::tr("单条恢复码过长").into());
         }
         if !codes.iter().any(|existing| existing == code) {
             codes.push(code.to_string());
         }
     }
     if codes.len() > 100 {
-        return Err("恢复码数量不能超过 100 条".into());
+        return Err(crate::i18n::tr("恢复码数量不能超过 100 条").into());
     }
     Ok(codes)
 }
 
 pub fn commit_totp(app: &mut KeysealApp, form: &mut TotpForm) -> bool {
     if form.issuer.trim().is_empty() && form.account.trim().is_empty() {
-        form.error = Some("请至少填写签发方或账号".into());
+        form.error = Some(crate::i18n::tr("请至少填写签发方或账号").into());
         return false;
     }
     let codes = match parse_recovery_codes(&form.recovery_text) {
@@ -1225,7 +1336,7 @@ pub fn commit_totp(app: &mut KeysealApp, form: &mut TotpForm) -> bool {
     ) {
         Ok(config) => config,
         Err(err) => {
-            form.error = Some(err.to_string());
+            form.error = Some(crate::i18n::tr_owned(err.to_string()));
             return false;
         }
     };
@@ -1238,11 +1349,11 @@ pub fn commit_totp(app: &mut KeysealApp, form: &mut TotpForm) -> bool {
                 .as_ref()
                 .and_then(|session| session.vault().get(id).cloned())
             else {
-                form.error = Some("找不到要编辑的项目".into());
+                form.error = Some(crate::i18n::tr("找不到要编辑的项目").into());
                 return false;
             };
             let Some(login) = item.login_mut() else {
-                form.error = Some("只有密码条目可以保存验证码".into());
+                form.error = Some(crate::i18n::tr("只有密码条目可以保存验证码").into());
                 return false;
             };
             login.totp = Some(config);
@@ -1264,7 +1375,7 @@ pub fn commit_totp(app: &mut KeysealApp, form: &mut TotpForm) -> bool {
     };
     let id = result.id;
     let Some(session) = app.session.as_mut() else {
-        form.error = Some("保险库已锁定".into());
+        form.error = Some(crate::i18n::tr("保险库已锁定").into());
         return false;
     };
     session.vault_mut().upsert(result);
@@ -1272,15 +1383,15 @@ pub fn commit_totp(app: &mut KeysealApp, form: &mut TotpForm) -> bool {
         app.selected = Some(id);
         app.detail = Default::default();
         app.toast_success(if form.editing {
-            "已保存验证码设置"
+            crate::i18n::tr("已保存验证码设置")
         } else if matches!(form.target, TotpTarget::NewLogin) {
-            "已添加验证码"
+            crate::i18n::tr("已添加验证码")
         } else {
-            "已添加验证码"
+            crate::i18n::tr("已添加验证码")
         });
         true
     } else {
-        form.error = Some("无法写入保险库文件".into());
+        form.error = Some(crate::i18n::tr("无法写入保险库文件").into());
         false
     }
 }
@@ -1292,7 +1403,7 @@ pub fn password_generator_ui(
     p: &Palette,
 ) -> ModalOutcome {
     ui.set_width(460.0);
-    if modal_header(ui, "密码生成器", p) {
+    if modal_header(ui, crate::i18n::tr("密码生成器"), p) {
         return ModalOutcome::Close;
     }
     ui.add_space(2.0);
@@ -1316,14 +1427,14 @@ pub fn password_generator_ui(
     ui.spacing_mut().slider_width = 260.0;
     ui.add(
         egui::Slider::new(&mut form.options.length, 8..=64)
-            .text("长度")
+            .text(crate::i18n::tr("长度"))
             .trailing_fill(true),
     );
     ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut form.options.uppercase, "大写字母 A-Z");
-        ui.checkbox(&mut form.options.lowercase, "小写字母 a-z");
-        ui.checkbox(&mut form.options.digits, "数字 0-9");
-        ui.checkbox(&mut form.options.symbols, "符号 !@#");
+        ui.checkbox(&mut form.options.uppercase, crate::i18n::tr("大写字母 A-Z"));
+        ui.checkbox(&mut form.options.lowercase, crate::i18n::tr("小写字母 a-z"));
+        ui.checkbox(&mut form.options.digits, crate::i18n::tr("数字 0-9"));
+        ui.checkbox(&mut form.options.symbols, crate::i18n::tr("符号 !@#"));
     });
     if form.options != previous {
         form.regenerate();
@@ -1333,19 +1444,28 @@ pub fn password_generator_ui(
     }
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        if button(ui, "重新生成", p, ButtonKind::Secondary).clicked() {
+        if button(ui, crate::i18n::tr("重新生成"), p, ButtonKind::Secondary).clicked() {
             form.regenerate();
         }
-        if button(ui, "复制密码", p, ButtonKind::Primary).clicked() {
+        if button(ui, crate::i18n::tr("复制密码"), p, ButtonKind::Primary).clicked() {
             if !form.value.is_empty() {
-                app.copy_to_clipboard(ui.ctx(), &form.value, "密码");
+                app.copy_to_clipboard(ui.ctx(), &form.value, crate::i18n::tr("密码"));
             }
         }
     });
     ui.add_space(2.0);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if button_with(ui, "关闭", p, ButtonKind::Secondary, Some(84.0), 36.0).clicked() {
+            if button_with(
+                ui,
+                crate::i18n::tr("关闭"),
+                p,
+                ButtonKind::Secondary,
+                Some(84.0),
+                36.0,
+            )
+            .clicked()
+            {
                 return ModalOutcome::Close;
             }
             ModalOutcome::Keep
@@ -1365,7 +1485,7 @@ pub fn settings_ui(
     let max_h = (ctx.content_rect().height() - 240.0).clamp(280.0, 580.0);
     ui.set_width(560.0);
     ui.set_min_height(max_h + 96.0);
-    if modal_header(ui, "设置", p) {
+    if modal_header(ui, crate::i18n::tr("设置"), p) {
         return ModalOutcome::Close;
     }
     ui.add_space(2.0);
@@ -1375,7 +1495,7 @@ pub fn settings_ui(
         .show(ui, |ui| {
             ui.set_width(560.0);
 
-            section_label(ui, "外观", p);
+            section_label(ui, crate::i18n::tr("外观"), p);
             ui.horizontal(|ui| {
                 for pref in [ThemePref::System, ThemePref::Light, ThemePref::Dark] {
                     let kind = if form.theme == pref {
@@ -1389,9 +1509,30 @@ pub fn settings_ui(
                     }
                 }
             });
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(crate::i18n::tr("语言")).size(13.0).color(p.text));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    for lang in [
+                        crate::i18n::LanguagePref::En,
+                        crate::i18n::LanguagePref::Zh,
+                    ] {
+                        let kind = if form.language == lang {
+                            ButtonKind::Primary
+                        } else {
+                            ButtonKind::Secondary
+                        };
+                        if button_with(ui, lang.label(), p, kind, Some(106.0), 32.0).clicked() {
+                            form.language = lang;
+                            crate::i18n::set_language(lang);
+                            ctx.request_repaint();
+                        }
+                    }
+                });
+            });
             ui.add_space(8.0);
 
-            section_label(ui, "安全", p);
+            section_label(ui, crate::i18n::tr("安全"), p);
             Frame::new()
                 .fill(p.card)
                 .corner_radius(12.0)
@@ -1399,7 +1540,7 @@ pub fn settings_ui(
                 .show(ui, |ui| {
                     ui.set_width((ui.available_width() - 28.0).max(100.0));
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("自动锁定").size(13.0).color(p.text));
+                        ui.label(RichText::new(crate::i18n::tr("自动锁定")).size(13.0).color(p.text));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let label = auto_lock_label(form.auto_lock_minutes);
                             ComboBox::from_id_salt("settings-auto-lock")
@@ -1407,12 +1548,12 @@ pub fn settings_ui(
                                 .selected_text(label)
                                 .show_ui(ui, |ui| {
                                     for (value, text) in [
-                                        (1u32, "1 分钟"),
-                                        (5, "5 分钟"),
-                                        (15, "15 分钟"),
-                                        (30, "30 分钟"),
-                                        (60, "1 小时"),
-                                        (0, "从不"),
+                                        (1u32, crate::i18n::tr("1 分钟")),
+                                        (5, crate::i18n::tr("5 分钟")),
+                                        (15, crate::i18n::tr("15 分钟")),
+                                        (30, crate::i18n::tr("30 分钟")),
+                                        (60, crate::i18n::tr("1 小时")),
+                                        (0, crate::i18n::tr("从不")),
                                     ] {
                                         ui.selectable_value(
                                             &mut form.auto_lock_minutes,
@@ -1424,13 +1565,13 @@ pub fn settings_ui(
                         });
                     });
                     ui.label(
-                        RichText::new("闲置超过设定时间后自动锁定保险库并清除内存中的密钥。")
+                        RichText::new(crate::i18n::tr("闲置超过设定时间后自动锁定保险库并清除内存中的密钥。"))
                             .size(11.5)
                             .color(p.text_secondary),
                     );
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("剪贴板自动清除").size(13.0).color(p.text));
+                        ui.label(RichText::new(crate::i18n::tr("剪贴板自动清除")).size(13.0).color(p.text));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let label = clipboard_label(form.clipboard_clear_seconds);
                             ComboBox::from_id_salt("settings-clipboard-clear")
@@ -1438,11 +1579,11 @@ pub fn settings_ui(
                                 .selected_text(label)
                                 .show_ui(ui, |ui| {
                                     for (value, text) in [
-                                        (15u32, "15 秒"),
-                                        (30, "30 秒"),
-                                        (60, "60 秒"),
-                                        (120, "120 秒"),
-                                        (0, "从不"),
+                                        (15u32, crate::i18n::tr("15 秒")),
+                                        (30, crate::i18n::tr("30 秒")),
+                                        (60, crate::i18n::tr("60 秒")),
+                                        (120, crate::i18n::tr("120 秒")),
+                                        (0, crate::i18n::tr("从不")),
                                     ] {
                                         ui.selectable_value(
                                             &mut form.clipboard_clear_seconds,
@@ -1455,7 +1596,7 @@ pub fn settings_ui(
                     });
                     ui.label(
                         RichText::new(
-                            "复制密码、验证码或恢复码后，若剪贴板内容未被替换，将在到期后清空。",
+                            crate::i18n::tr("复制密码、验证码或恢复码后，若剪贴板内容未被替换，将在到期后清空。"),
                         )
                         .size(11.5)
                         .color(p.text_secondary),
@@ -1463,24 +1604,24 @@ pub fn settings_ui(
                 });
             ui.add_space(8.0);
 
-            section_label(ui, "更改主密码", p);
+            section_label(ui, crate::i18n::tr("更改主密码"), p);
             Frame::new()
                 .fill(p.card)
                 .corner_radius(12.0)
                 .inner_margin(Margin::same(14))
                 .show(ui, |ui| {
                     ui.set_width((ui.available_width() - 28.0).max(100.0));
-                    form_row(ui, "当前主密码", p, |ui| {
-                        text_field(ui, &mut form.current_pw, "当前主密码", true, p);
+                    form_row(ui, crate::i18n::tr("当前主密码"), p, |ui| {
+                        text_field(ui, &mut form.current_pw, crate::i18n::tr("当前主密码"), true, p);
                     });
-                    form_row(ui, "新主密码（至少 8 个字符）", p, |ui| {
-                        text_field(ui, &mut form.new_pw, "新主密码", !form.show_pw, p);
+                    form_row(ui, crate::i18n::tr("新主密码（至少 8 个字符）"), p, |ui| {
+                        text_field(ui, &mut form.new_pw, crate::i18n::tr("新主密码"), !form.show_pw, p);
                     });
-                    form_row(ui, "确认新主密码", p, |ui| {
+                    form_row(ui, crate::i18n::tr("确认新主密码"), p, |ui| {
                         text_field(
                             ui,
                             &mut form.confirm_pw,
-                            "再次输入新主密码",
+                            crate::i18n::tr("再次输入新主密码"),
                             !form.show_pw,
                             p,
                         );
@@ -1488,16 +1629,16 @@ pub fn settings_ui(
                     ui.horizontal(|ui| {
                         ui.checkbox(
                             &mut form.show_pw,
-                            RichText::new("显示新密码").color(p.text_secondary),
+                            RichText::new(crate::i18n::tr("显示新密码")).color(p.text_secondary),
                         );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if button(ui, "更新主密码", p, ButtonKind::Secondary).clicked() {
+                            if button(ui, crate::i18n::tr("更新主密码"), p, ButtonKind::Secondary).clicked() {
                                 form.pw_error = None;
                                 form.pw_success = None;
                                 if form.new_pw.chars().count() < 8 {
-                                    form.pw_error = Some("新主密码至少需要 8 个字符".into());
+                                    form.pw_error = Some(crate::i18n::tr("新主密码至少需要 8 个字符").into());
                                 } else if form.new_pw != form.confirm_pw {
-                                    form.pw_error = Some("两次输入的新主密码不一致".into());
+                                    form.pw_error = Some(crate::i18n::tr("两次输入的新主密码不一致").into());
                                 } else {
                                     match app.session.as_mut() {
                                         Some(session) => match session
@@ -1508,14 +1649,14 @@ pub fn settings_ui(
                                                 form.new_pw.zeroize();
                                                 form.confirm_pw.zeroize();
                                                 form.pw_success = Some(
-                                                    "主密码已更新，保险库已使用新密钥重新加密。"
+                                                    crate::i18n::tr("主密码已更新，保险库已使用新密钥重新加密。")
                                                         .into(),
                                                 );
-                                                app.toast_success("主密码已更新");
+                                                app.toast_success(crate::i18n::tr("主密码已更新"));
                                             }
-                                            Err(err) => form.pw_error = Some(err.to_string()),
+                                            Err(err) => form.pw_error = Some(crate::i18n::tr_owned(err.to_string())),
                                         },
-                                        None => form.pw_error = Some("保险库尚未解锁".into()),
+                                        None => form.pw_error = Some(crate::i18n::tr("保险库尚未解锁").into()),
                                     }
                                 }
                             }
@@ -1530,7 +1671,7 @@ pub fn settings_ui(
                 });
             ui.add_space(8.0);
 
-            section_label(ui, "保险库", p);
+            section_label(ui, crate::i18n::tr("保险库"), p);
             Frame::new()
                 .fill(p.card)
                 .corner_radius(12.0)
@@ -1539,41 +1680,166 @@ pub fn settings_ui(
                     ui.set_width((ui.available_width() - 28.0).max(100.0));
                     if let Some(session) = app.session.as_ref() {
                         ui.label(
-                            RichText::new(format!("文件位置：{}", session.path().display()))
+                            RichText::new(crate::i18n::tf("文件位置：{}", &[session.path().display().to_string()]))
                                 .size(12.0)
                                 .color(p.text_secondary),
                         );
                         ui.label(
-                            RichText::new(format!(
+                            RichText::new(crate::i18n::tf(
                                 "共 {} 个项目 · Argon2id（{} MiB / {} 轮）· XChaCha20-Poly1305",
-                                session.vault().items.len(),
-                                session.kdf().m_cost_kib / 1024,
-                                session.kdf().t_cost
+                                &[
+                                    session.vault().items.len().to_string(),
+                                    (session.kdf().m_cost_kib / 1024).to_string(),
+                                    session.kdf().t_cost.to_string(),
+                                ],
                             ))
                             .size(11.5)
                             .color(p.text_tertiary),
                         );
                     }
                     ui.add_space(4.0);
-                    if button(ui, "导出保险库文件…", p, ButtonKind::Secondary).clicked() {
+                    if button(ui, crate::i18n::tr("导出保险库文件…"), p, ButtonKind::Secondary).clicked() {
                         export_vault_dialog(app, form);
                     }
                     ui.label(
-                        RichText::new("导出的文件仍由当前主密码加密，可在另一台电脑的解锁界面通过「导入保险库…」使用相同主密码解锁。")
+                        RichText::new(crate::i18n::tr("导出的文件仍由当前主密码加密，可在另一台电脑的解锁界面通过「导入保险库…」使用相同主密码解锁。"))
                             .size(11.5)
                             .color(p.text_secondary),
                     );
                 });
             ui.add_space(8.0);
 
-            section_label(ui, "关于", p);
+            section_label(ui, crate::i18n::tr("软件更新"), p);
+            Frame::new()
+                .fill(p.card)
+                .corner_radius(12.0)
+                .inner_margin(Margin::same(14))
+                .show(ui, |ui| {
+                    ui.set_width((ui.available_width() - 28.0).max(100.0));
+                    ui.label(
+                        RichText::new(crate::i18n::tf(
+                            "当前版本：{}",
+                            &[current_version().to_string()],
+                        ))
+                        .size(12.0)
+                        .color(p.text_secondary),
+                    );
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(crate::i18n::tr("更新通道")).size(13.0).color(p.text));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            for channel in [UpdateChannel::Beta, UpdateChannel::Stable] {
+                                let kind = if form.update_channel == channel {
+                                    ButtonKind::Primary
+                                } else {
+                                    ButtonKind::Secondary
+                                };
+                                if button_with(ui, channel.label(), p, kind, Some(100.0), 32.0)
+                                    .clicked()
+                                {
+                                    if form.update_channel != channel {
+                                        form.update_channel = channel;
+                                        if !matches!(app.update_state, UpdateState::Checking) {
+                                            app.update_state = UpdateState::Idle;
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                    });
+                    ui.label(
+                        RichText::new(crate::i18n::tr("稳定版仅接收正式版本；测试版还会接收 alpha、beta 等预发布版本。"))
+                            .size(11.5)
+                            .color(p.text_secondary),
+                    );
+                    ui.add_space(6.0);
+                    let checking = matches!(app.update_state, UpdateState::Checking);
+                    ui.horizontal(|ui| {
+                        if checking {
+                            ui.spinner();
+                            ui.label(
+                                RichText::new(crate::i18n::tr("正在检查更新…"))
+                                    .size(12.5)
+                                    .color(p.text_secondary),
+                            );
+                        } else if button(
+                            ui,
+                            crate::i18n::tr("检查更新"),
+                            p,
+                            ButtonKind::Secondary,
+                        )
+                        .clicked()
+                        {
+                            app.start_update_check(form.update_channel);
+                        }
+                    });
+                    match app.update_state.clone() {
+                        UpdateState::Idle => {}
+                        UpdateState::Checking => {}
+                        UpdateState::UpToDate => {
+                            success_banner(ui, crate::i18n::tr("已是最新版本"), p);
+                        }
+                        UpdateState::Available(info) => {
+                            ui.add_space(4.0);
+                            let mut title = crate::i18n::tf(
+                                "发现新版本 {}",
+                                &[info.version.to_string()],
+                            );
+                            if info.prerelease {
+                                title.push_str(" · ");
+                                title.push_str(crate::i18n::tr("预发布版本"));
+                            }
+                            ui.label(RichText::new(title).size(13.0).strong().color(p.text));
+                            if let Some(name) = info.name.as_ref().filter(|n| !n.is_empty()) {
+                                ui.label(
+                                    RichText::new(name.clone())
+                                        .size(12.0)
+                                        .color(p.text_secondary),
+                                );
+                            }
+                            if let Some(date) = info.published_at.as_ref() {
+                                ui.label(
+                                    RichText::new(crate::i18n::tf(
+                                        "发布时间：{}",
+                                        &[date.clone()],
+                                    ))
+                                    .size(11.5)
+                                    .color(p.text_tertiary),
+                                );
+                            }
+                            let notes: String = info.notes.chars().take(400).collect();
+                            if !notes.trim().is_empty() {
+                                ui.add_space(2.0);
+                                ui.label(
+                                    RichText::new(notes)
+                                        .size(11.5)
+                                        .color(p.text_secondary),
+                                );
+                            }
+                            ui.add_space(4.0);
+                            ui.hyperlink_to(
+                                crate::i18n::tr("打开 GitHub Release 页面"),
+                                &info.url,
+                            );
+                        }
+                        UpdateState::Failed(err) => {
+                            error_banner(ui, &update_error_text(&err), p);
+                        }
+                    }
+                });
+            ui.add_space(8.0);
+
+            section_label(ui, crate::i18n::tr("关于"), p);
             ui.label(
-                RichText::new("Keyseal 0.1.0 · Rust + egui · 跨平台桌面客户端")
-                    .size(12.5)
-                    .color(p.text_secondary),
+                RichText::new(crate::i18n::tf(
+                    "Keyseal {} · Rust + egui · 跨平台桌面客户端",
+                    &[current_version().to_string()],
+                ))
+                .size(12.5)
+                .color(p.text_secondary),
             );
             ui.label(
-                RichText::new("所有数据仅保存在本机；应用不包含网络同步功能。")
+                RichText::new(crate::i18n::tr("所有数据仅保存在本机；应用不包含云同步。"))
                     .size(11.5)
                     .color(p.text_tertiary),
             );
@@ -1582,7 +1848,13 @@ pub fn settings_ui(
     if let Some(error) = &form.error {
         error_banner(ui, error, p);
     }
-    let (cancel, save) = footer_buttons(ui, "关闭", "保存设置", ButtonKind::Primary, p);
+    let (cancel, save) = footer_buttons(
+        ui,
+        crate::i18n::tr("关闭"),
+        crate::i18n::tr("保存设置"),
+        ButtonKind::Primary,
+        p,
+    );
     if cancel {
         return ModalOutcome::Close;
     }
@@ -1593,60 +1865,95 @@ pub fn settings_ui(
             session.vault_mut().settings.clipboard_clear_seconds = form.clipboard_clear_seconds;
         }
         if !app.save_session() {
-            form.error = Some("无法写入保险库文件".into());
+            form.error = Some(crate::i18n::tr("无法写入保险库文件").into());
             ok = false;
         }
         if ok {
             app.prefs.theme = form.theme;
+            app.prefs.language = form.language;
+            app.prefs.update_channel = form.update_channel;
+            crate::i18n::set_language(form.language);
             if let Err(err) = app.prefs.save() {
-                form.error = Some(format!("无法保存界面偏好：{err}"));
+                form.error = Some(crate::i18n::tf(
+                    "无法保存界面偏好：{}",
+                    &[crate::i18n::tr_owned(err.to_string())],
+                ));
                 ok = false;
             }
         }
         if ok {
             theme::apply_theme(ctx, form.theme);
-            app.toast_success("设置已保存");
+            app.toast_success(crate::i18n::tr("设置已保存"));
             return ModalOutcome::Close;
         }
     }
     ModalOutcome::Keep
 }
 
+fn update_error_text(err: &UpdateError) -> String {
+    match err {
+        UpdateError::Http(401) => crate::i18n::tr(
+            "GitHub 认证失败（HTTP 401）。请检查环境变量 KEYSEAL_GITHUB_TOKEN 是否有效。",
+        )
+        .to_string(),
+        UpdateError::Http(404) => crate::i18n::tr(
+            "无法访问发布信息（HTTP 404）。私有仓库需设置环境变量 KEYSEAL_GITHUB_TOKEN（具备 Contents: Read 权限）后重试。",
+        )
+        .to_string(),
+        UpdateError::Http(code) => {
+            crate::i18n::tf("检查更新失败：HTTP {}", &[code.to_string()])
+        }
+        UpdateError::Network(msg) => {
+            crate::i18n::tf("检查更新失败：{}", &[msg.clone()])
+        }
+        UpdateError::Parse(msg) => {
+            crate::i18n::tf("无法解析发布信息：{}", &[msg.clone()])
+        }
+    }
+}
+
 fn auto_lock_label(minutes: u32) -> String {
     match minutes {
-        0 => "从不".into(),
-        60 => "1 小时".into(),
-        other => format!("{other} 分钟"),
+        0 => crate::i18n::tr("从不").into(),
+        60 => crate::i18n::tr("1 小时").into(),
+        other => crate::i18n::tf("{} 分钟", &[other.to_string()]),
     }
 }
 
 fn clipboard_label(seconds: u32) -> String {
     match seconds {
-        0 => "从不".into(),
-        other => format!("{other} 秒"),
+        0 => crate::i18n::tr("从不").into(),
+        other => crate::i18n::tf("{} 秒", &[other.to_string()]),
     }
 }
 
 fn export_vault_dialog(app: &mut KeysealApp, form: &mut SettingsForm) {
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M");
     let Some(destination) = rfd::FileDialog::new()
-        .set_title("导出保险库文件")
+        .set_title(crate::i18n::tr("导出保险库文件"))
         .set_file_name(format!("keyseal-{stamp}.keyseal"))
-        .add_filter("Keyseal 保险库", &["keyseal"])
+        .add_filter(crate::i18n::tr("Keyseal 保险库"), &["keyseal"])
         .save_file()
     else {
         return;
     };
     let Some(session) = app.session.as_mut() else {
-        form.error = Some("保险库尚未解锁".into());
+        form.error = Some(crate::i18n::tr("保险库尚未解锁").into());
         return;
     };
     match session.export_vault_file(&destination) {
         Ok(()) => {
-            app.toast_success("已导出保险库文件，可在其他电脑导入并用相同主密码解锁");
+            app.toast_success(crate::i18n::tr(
+                "已导出保险库文件，可在其他电脑导入并用相同主密码解锁",
+            ));
             form.error = None;
         }
-        Err(err) => form.error = Some(format!("导出失败：{err}")),
+        Err(err) => {
+            form.error = Some(crate::i18n::tf(
+                "导出失败：{}",
+                &[crate::i18n::tr_owned(err.to_string())],
+            ))
+        }
     }
 }
 
@@ -1663,29 +1970,47 @@ pub fn totp_qr_ui(
     ui.horizontal(|ui| {
         ui.label(RichText::new(title).size(18.0).strong().color(p.text));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if icon_button(ui, Icon::Close, "关闭", p).clicked() {
+            if icon_button(ui, Icon::Close, crate::i18n::tr("关闭"), p).clicked() {
                 outcome = ModalOutcome::Close;
             }
         });
     });
     ui.vertical_centered(|ui| {
         ui.label(
-            RichText::new("用手机验证器扫码，即可在另一台设备上生成相同的验证码。")
-                .size(12.0)
-                .color(p.text_secondary),
+            RichText::new(crate::i18n::tr(
+                "用手机验证器扫码，即可在另一台设备上生成相同的验证码。",
+            ))
+            .size(12.0)
+            .color(p.text_secondary),
         );
         ui.add_space(6.0);
         let (rect, _) = ui.allocate_exact_size(egui::vec2(300.0, 300.0), Sense::hover());
         paint_qr(ui.painter(), rect, matrix);
         ui.add_space(6.0);
-        if button(ui, "复制 otpauth 链接", p, ButtonKind::Secondary).clicked() {
-            app.copy_to_clipboard(ui.ctx(), uri, "验证码绑定链接");
+        if button(
+            ui,
+            crate::i18n::tr("复制 otpauth 链接"),
+            p,
+            ButtonKind::Secondary,
+        )
+        .clicked()
+        {
+            app.copy_to_clipboard(ui.ctx(), uri, crate::i18n::tr("验证码绑定链接"));
         }
     });
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if button_with(ui, "关闭", p, ButtonKind::Secondary, Some(84.0), 36.0).clicked() {
+            if button_with(
+                ui,
+                crate::i18n::tr("关闭"),
+                p,
+                ButtonKind::Secondary,
+                Some(84.0),
+                36.0,
+            )
+            .clicked()
+            {
                 outcome = ModalOutcome::Close;
             }
         });
@@ -1709,7 +2034,7 @@ pub fn confirm_delete_ui(
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(
-                RichText::new("删除这个项目？")
+                RichText::new(crate::i18n::tr("删除这个项目？"))
                     .size(18.0)
                     .strong()
                     .color(p.text),
@@ -1723,13 +2048,19 @@ pub fn confirm_delete_ui(
     });
     ui.add_space(4.0);
     ui.label(
-        RichText::new(
+        RichText::new(crate::i18n::tr(
             "删除后无法恢复。如果这是唯一保存该密码、验证码或通行密钥的地方，请先确认已有备份。",
-        )
+        ))
         .size(12.5)
         .color(p.text_secondary),
     );
-    let (cancel, delete) = footer_buttons(ui, "取消", "删除", ButtonKind::Danger, p);
+    let (cancel, delete) = footer_buttons(
+        ui,
+        crate::i18n::tr("取消"),
+        crate::i18n::tr("删除"),
+        ButtonKind::Danger,
+        p,
+    );
     if cancel {
         outcome = ModalOutcome::Close;
     }
@@ -1740,7 +2071,7 @@ pub fn confirm_delete_ui(
         if app.save_session() {
             app.selected = None;
             app.detail = Default::default();
-            app.toast_success("已删除项目");
+            app.toast_success(crate::i18n::tr("已删除项目"));
             outcome = ModalOutcome::Close;
         }
     }
@@ -1759,14 +2090,14 @@ pub fn confirm_import_vault_ui(
     let source_name = source
         .file_name()
         .and_then(|name| name.to_str())
-        .unwrap_or("所选文件");
+        .unwrap_or(crate::i18n::tr("所选文件"));
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), Sense::hover());
         paint_badge(ui.painter(), rect, Icon::Warning, p.warning);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(
-                RichText::new("导入保险库？")
+                RichText::new(crate::i18n::tr("导入保险库？"))
                     .size(18.0)
                     .strong()
                     .color(p.text),
@@ -1781,23 +2112,32 @@ pub fn confirm_import_vault_ui(
     ui.add_space(4.0);
     ui.label(
         RichText::new(
-            "当前保险库位置已存在文件，导入会覆盖它。原保险库不会被自动备份，请先确认已经导出过备份。",
+            crate::i18n::tr("当前保险库位置已存在文件，导入会覆盖它。原保险库不会被自动备份，请先确认已经导出过备份。"),
         )
         .size(12.5)
         .color(p.text_secondary),
     );
     ui.add_space(4.0);
     ui.label(
-        RichText::new(format!("来源：{}", source.display()))
+        RichText::new(crate::i18n::tf("来源：{}", &[source.display().to_string()]))
             .size(11.5)
             .color(p.text_tertiary),
     );
     ui.label(
-        RichText::new(format!("目标：{}", destination.display()))
-            .size(11.5)
-            .color(p.text_tertiary),
+        RichText::new(crate::i18n::tf(
+            "目标：{}",
+            &[destination.display().to_string()],
+        ))
+        .size(11.5)
+        .color(p.text_tertiary),
     );
-    let (cancel, confirm) = footer_buttons(ui, "取消", "覆盖并导入", ButtonKind::Danger, p);
+    let (cancel, confirm) = footer_buttons(
+        ui,
+        crate::i18n::tr("取消"),
+        crate::i18n::tr("覆盖并导入"),
+        ButtonKind::Danger,
+        p,
+    );
     if cancel {
         outcome = ModalOutcome::Close;
     }
@@ -1805,9 +2145,13 @@ pub fn confirm_import_vault_ui(
         match import_vault_file(source, destination) {
             Ok(()) => {
                 app.finish_import(destination.to_path_buf());
-                app.toast_success("保险库已导入，请输入原主密码解锁");
+                app.toast_success(crate::i18n::tr("保险库已导入，请输入原主密码解锁"));
             }
-            Err(err) => app.toast_error(format!("导入失败：{err}")),
+            Err(err) => {
+                let msg =
+                    crate::i18n::tf("导入失败：{}", &[crate::i18n::tr_owned(err.to_string())]);
+                app.toast_error(msg)
+            }
         }
         outcome = ModalOutcome::Close;
     }
@@ -1830,7 +2174,7 @@ pub fn confirm_export_ui(
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(
-                RichText::new("导出通行密钥？")
+                RichText::new(crate::i18n::tr("导出通行密钥？"))
                     .size(18.0)
                     .strong()
                     .color(p.text),
@@ -1844,11 +2188,17 @@ pub fn confirm_export_ui(
     });
     ui.add_space(4.0);
     ui.label(
-        RichText::new("导出的 .passkey.json 文件包含未加密的 P-256 私钥。任何拿到该文件的人都可以冒充此通行密钥。请只保存到安全位置，用完及时删除。")
+        RichText::new(crate::i18n::tr("导出的 .passkey.json 文件包含未加密的 P-256 私钥。任何拿到该文件的人都可以冒充此通行密钥。请只保存到安全位置，用完及时删除。"))
             .size(12.5)
             .color(p.text_secondary),
     );
-    let (cancel, confirm) = footer_buttons(ui, "取消", "继续导出", ButtonKind::Danger, p);
+    let (cancel, confirm) = footer_buttons(
+        ui,
+        crate::i18n::tr("取消"),
+        crate::i18n::tr("继续导出"),
+        ButtonKind::Danger,
+        p,
+    );
     if cancel {
         outcome = ModalOutcome::Close;
     }
@@ -1859,17 +2209,20 @@ pub fn confirm_export_ui(
             .and_then(|session| session.vault().get(id))
             .cloned()
         else {
-            app.toast_error("找不到要导出的通行密钥");
+            app.toast_error(crate::i18n::tr("找不到要导出的通行密钥"));
             return ModalOutcome::Close;
         };
         let Some(passkey) = item.passkey() else {
-            app.toast_error("所选项目不是通行密钥");
+            app.toast_error(crate::i18n::tr("所选项目不是通行密钥"));
             return ModalOutcome::Close;
         };
         let bundle = match passkey.export_bundle() {
             Ok(bundle) => bundle,
             Err(err) => {
-                app.toast_error(format!("导出失败：{err}"));
+                app.toast_error(crate::i18n::tf(
+                    "导出失败：{}",
+                    &[crate::i18n::tr_owned(err.to_string())],
+                ));
                 return ModalOutcome::Close;
             }
         };
@@ -1885,20 +2238,23 @@ pub fn confirm_export_ui(
             })
             .collect::<String>();
         let Some(destination) = rfd::FileDialog::new()
-            .set_title("导出通行密钥")
+            .set_title(crate::i18n::tr("导出通行密钥"))
             .set_file_name(format!("{safe_name}.passkey.json"))
-            .add_filter("Passkey 导出文件", &["json"])
+            .add_filter(crate::i18n::tr("Passkey 导出文件"), &["json"])
             .save_file()
         else {
             return ModalOutcome::Keep;
         };
         match fs::write(&destination, bundle) {
             Ok(()) => {
-                app.toast_success("已导出通行密钥文件");
+                app.toast_success(crate::i18n::tr("已导出通行密钥文件"));
                 outcome = ModalOutcome::Close;
             }
             Err(err) => {
-                app.toast_error(format!("写入文件失败：{err}"));
+                app.toast_error(crate::i18n::tf(
+                    "写入文件失败：{}",
+                    &[crate::i18n::tr_owned(err.to_string())],
+                ));
                 outcome = ModalOutcome::Close;
             }
         }
@@ -1908,7 +2264,7 @@ pub fn confirm_export_ui(
 
 pub fn add_menu_ui(ui: &mut Ui, app: &mut KeysealApp, p: &Palette) -> ModalOutcome {
     ui.set_width(430.0);
-    if modal_header(ui, "新建项目", p) {
+    if modal_header(ui, crate::i18n::tr("新建项目"), p) {
         return ModalOutcome::Close;
     }
     ui.add_space(2.0);
@@ -1916,29 +2272,29 @@ pub fn add_menu_ui(ui: &mut Ui, app: &mut KeysealApp, p: &Palette) -> ModalOutco
         (
             Icon::Globe,
             p.accent,
-            "密码",
-            "保存网站或 App 的用户名、密码与双重验证",
+            crate::i18n::tr("密码"),
+            crate::i18n::tr("保存网站或 App 的用户名、密码与双重验证"),
             MenuAction::NewLogin,
         ),
         (
             Icon::Clock,
             p.purple,
-            "验证码（TOTP）",
-            "扫描二维码绑定，自动生成 6 位验证码并保存恢复码",
+            crate::i18n::tr("验证码（TOTP）"),
+            crate::i18n::tr("扫描二维码绑定，自动生成 6 位验证码并保存恢复码"),
             MenuAction::NewTotp,
         ),
         (
             Icon::Passkey,
             p.success,
-            "通行密钥（Passkey）",
-            "生成真实的 ES256 WebAuthn 凭据并加密保存",
+            crate::i18n::tr("通行密钥（Passkey）"),
+            crate::i18n::tr("生成真实的 ES256 WebAuthn 凭据并加密保存"),
             MenuAction::NewPasskey,
         ),
         (
             Icon::Note,
             p.warning,
-            "安全笔记",
-            "加密保存恢复代码、许可证或其他私密文本",
+            crate::i18n::tr("安全笔记"),
+            crate::i18n::tr("加密保存恢复代码、许可证或其他私密文本"),
             MenuAction::NewNote,
         ),
     ];
@@ -1955,12 +2311,12 @@ pub fn add_menu_ui(ui: &mut Ui, app: &mut KeysealApp, p: &Palette) -> ModalOutco
     }
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        if link_button(ui, "导入通行密钥文件…", p).clicked() {
+        if link_button(ui, crate::i18n::tr("导入通行密钥文件…"), p).clicked() {
             if import_passkey_file(app) {
                 return ModalOutcome::Close;
             }
         }
-        if link_button(ui, "打开密码生成器", p).clicked() {
+        if link_button(ui, crate::i18n::tr("打开密码生成器"), p).clicked() {
             app.modal = Some(Modal::PasswordGenerator(PasswordGeneratorForm::new()));
             return ModalOutcome::Replaced;
         }
@@ -2022,8 +2378,8 @@ fn menu_option(
 
 pub fn import_passkey_file(app: &mut KeysealApp) -> bool {
     let Some(path) = rfd::FileDialog::new()
-        .set_title("导入通行密钥文件")
-        .add_filter("Passkey 导出文件", &["json"])
+        .set_title(crate::i18n::tr("导入通行密钥文件"))
+        .add_filter(crate::i18n::tr("Passkey 导出文件"), &["json"])
         .pick_file()
     else {
         return false;
@@ -2031,7 +2387,10 @@ pub fn import_passkey_file(app: &mut KeysealApp) -> bool {
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(err) => {
-            app.toast_error(format!("无法读取文件：{err}"));
+            app.toast_error(crate::i18n::tf(
+                "无法读取文件：{}",
+                &[crate::i18n::tr_owned(err.to_string())],
+            ));
             return false;
         }
     };
@@ -2046,21 +2405,21 @@ pub fn import_passkey_file(app: &mut KeysealApp) -> bool {
         s.vault()
             .credential_id_exists(&passkey.credential_id_b64, None)
     }) {
-        app.toast_error("该通行密钥已存在于保险库中");
+        app.toast_error(crate::i18n::tr("该通行密钥已存在于保险库中"));
         return false;
     }
     let title = passkey.rp_name.clone();
     let item = Item::new_passkey(&title, "", passkey);
     let id = item.id;
     let Some(session) = app.session.as_mut() else {
-        app.toast_error("保险库已锁定");
+        app.toast_error(crate::i18n::tr("保险库已锁定"));
         return false;
     };
     session.vault_mut().upsert(item);
     if app.save_session() {
         app.selected = Some(id);
         app.detail = Default::default();
-        app.toast_success("已导入通行密钥");
+        app.toast_success(crate::i18n::tr("已导入通行密钥"));
         true
     } else {
         false
@@ -2069,8 +2428,8 @@ pub fn import_passkey_file(app: &mut KeysealApp) -> bool {
 
 pub fn kind_label(kind: ItemKind) -> &'static str {
     match kind {
-        ItemKind::Login => "密码",
-        ItemKind::Passkey => "通行密钥",
-        ItemKind::SecureNote => "安全笔记",
+        ItemKind::Login => crate::i18n::tr("密码"),
+        ItemKind::Passkey => crate::i18n::tr("通行密钥"),
+        ItemKind::SecureNote => crate::i18n::tr("安全笔记"),
     }
 }
