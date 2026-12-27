@@ -2,6 +2,9 @@
 
 [English](README.md) | 简体中文
 
+> [!WARNING]
+> 开发中
+
 用 Rust + egui 实现的跨平台本地密码管理器，交互参考 Apple「密码」App：三栏布局、本地加密保险库、密码生成器、TOTP 验证码与恢复码、Passkey 通行密钥、安全笔记，并已对接 **浏览器自动填充**：Manifest V3 扩展（Chrome / Edge / Brave / Chromium）+ 本机原生消息桥接，覆盖密码、TOTP 验证码与 Passkey/WebAuthn。Windows 支持 Chrome / Edge / Chromium，另有 Windows Credential UI 的 Credential Provider；macOS 支持 Chrome / Edge / Brave / Chromium（Chrome、Edge、Brave 已端到端验证，Chromium 使用相同 manifest 布局）。
 
 > 当前版本：`0.1.0`（桌面端 Windows / macOS / Linux；浏览器自动填充支持 Windows（Chrome / Edge / Chromium）与 macOS（Chrome / Edge / Brave / Chromium）；Windows 额外提供 Credential Provider）。仓库为私有：<https://github.com/vincent-clan/keyseal>
