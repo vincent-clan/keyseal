@@ -8,7 +8,7 @@ Keyseal（钥印）是一个用 **Rust + egui** 编写的本地密码管理器�
 - 通过 **Manifest V3 浏览器扩展 + Rust Native Messaging 本机桥接**，在 Chrome / Edge / Brave / Chromium 中自动填充密码、TOTP 验证码和 Passkey；
 - 桌面端面向 Windows、macOS、Linux；浏览器自动填充支持 Windows（Chrome / Edge / Chromium）与 macOS（Chrome / Edge / Brave / Chromium）。
 
-> 当前版本：`0.1.0`（发布时以 Git tag 注入版本号）。仓库为私有仓库：<https://github.com/vincent-clan/keyseal>。
+> 当前版本：`0.1.0-alpha.1`（发布时以 Git tag 注入版本号）。仓库为私有仓库：<https://github.com/vincent-clan/keyseal>。
 
 ## 功能一览
 

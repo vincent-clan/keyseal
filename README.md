@@ -7,7 +7,7 @@
 
 A cross-platform local password manager built with Rust + egui, inspired by Apple's Passwords app: three-pane layout, locally encrypted vault, password generator, TOTP codes and recovery codes, passkeys, and secure notes. It also integrates **browser autofill**: a Manifest V3 extension (Chrome / Edge / Brave / Chromium) for passwords, TOTP codes and Passkey/WebAuthn, plus a native messaging host. Windows supports Chrome / Edge / Chromium and also ships a Windows Credential UI Credential Provider; macOS supports Chrome / Edge / Brave / Chromium (Chrome, Edge and Brave verified end-to-end; Chromium uses the same manifest layout).
 
-> Current version: `0.1.0` (desktop on Windows / macOS / Linux; browser autofill on Windows (Chrome / Edge / Chromium) and macOS (Chrome / Edge / Brave / Chromium); Credential Provider on Windows only). Private repository: <https://github.com/vincent-clan/keyseal>
+> Current version: `0.1.0-alpha.1` (desktop on Windows / macOS / Linux; browser autofill on Windows (Chrome / Edge / Chromium) and macOS (Chrome / Edge / Brave / Chromium); Credential Provider on Windows only). Private repository: <https://github.com/vincent-clan/keyseal>
 >
 > Full documentation site (VitePress): see `docs/`. Local preview with Bun: `cd docs && bun install && bun run docs:dev`.
 
