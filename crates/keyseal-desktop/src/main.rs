@@ -14,7 +14,19 @@ use eframe::egui;
 
 fn main() -> eframe::Result {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
-    file_assoc::register();
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if args
+        .iter()
+        .any(|arg| arg.to_string_lossy() == "--unregister-file-icon")
+    {
+        let vault = args
+            .iter()
+            .find(|arg| arg.to_string_lossy() != "--unregister-file-icon")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(keyseal_core::storage::default_vault_path);
+        file_assoc::unregister(&vault);
+        return Ok(());
+    }
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Keyseal")

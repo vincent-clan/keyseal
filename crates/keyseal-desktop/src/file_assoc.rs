@@ -37,6 +37,12 @@ pub fn decorate_vault(path: &Path) {
     imp::decorate_vault(path);
 }
 
+/// Removes the file association / icon registered by [`register`].
+/// `vault_path` is used on macOS to clear the file's custom Finder icon.
+pub fn unregister(vault_path: &Path) {
+    imp::unregister(vault_path);
+}
+
 #[cfg(target_os = "windows")]
 mod imp {
     use std::env;
@@ -47,8 +53,8 @@ mod imp {
 
     use windows_sys::Win32::Foundation::ERROR_SUCCESS;
     use windows_sys::Win32::System::Registry::{
-        RegCloseKey, RegCreateKeyW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY,
-        HKEY_CURRENT_USER, KEY_READ, REG_SZ,
+        RegCloseKey, RegCreateKeyW, RegDeleteTreeW, RegOpenKeyExW, RegQueryValueExW,
+        RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ,
     };
     use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 
@@ -138,19 +144,36 @@ mod imp {
         }
     }
 
-    /// Stores the `.ico` outside the vault folder and returns its path.
-    fn install_icon() -> std::io::Result<PathBuf> {
-        let base = env::var_os("LOCALAPPDATA")
+    fn icon_path() -> PathBuf {
+        env::var_os("LOCALAPPDATA")
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(keyseal_core::storage::app_data_dir);
-        let dir = base.join("Keyseal");
-        fs::create_dir_all(&dir)?;
-        let path = dir.join("keyseal.ico");
+            .unwrap_or_else(keyseal_core::storage::app_data_dir)
+            .join("Keyseal")
+            .join("keyseal.ico")
+    }
+
+    /// Stores the `.ico` outside the vault folder and returns its path.
+    fn install_icon() -> std::io::Result<PathBuf> {
+        let path = icon_path();
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
+        }
         if fs::read(&path).map_or(true, |existing| existing != ICON_ICO) {
             fs::write(&path, ICON_ICO)?;
         }
         Ok(path)
+    }
+
+    fn notify_shell() {
+        unsafe {
+            SHChangeNotify(
+                SHCNE_ASSOCCHANGED as i32,
+                SHCNF_IDLIST,
+                std::ptr::null(),
+                std::ptr::null(),
+            );
+        }
     }
 
     pub fn register() {
@@ -193,14 +216,26 @@ mod imp {
             }
         }
         if changed {
-            unsafe {
-                SHChangeNotify(
-                    SHCNE_ASSOCCHANGED as i32,
-                    SHCNF_IDLIST,
-                    std::ptr::null(),
-                    std::ptr::null(),
-                );
-            }
+            notify_shell();
+        }
+    }
+
+    fn delete_tree(subkey: &str) -> bool {
+        unsafe {
+            RegDeleteTreeW(HKEY_CURRENT_USER, wide(OsStr::new(subkey)).as_ptr()) == ERROR_SUCCESS
+        }
+    }
+
+    pub fn unregister(_vault_path: &Path) {
+        let mut changed = false;
+        for key in [format!("{CLASSES}.keyseal"), format!("{CLASSES}{PROG_ID}")] {
+            changed |= delete_tree(&key);
+        }
+        if fs::remove_file(icon_path()).is_ok() {
+            changed = true;
+        }
+        if changed {
+            notify_shell();
         }
     }
 
@@ -268,33 +303,39 @@ mod imp {
     /// Without an `.app` bundle macOS has no document type declaration, so a
     /// bare `.keyseal` file would stay generic. Attaching the app icon as the
     /// file's custom Finder icon gives the vault file the Keyseal icon.
-    pub fn decorate_vault(path: &Path) {
+    unsafe fn apply_file_icon(path: &Path, build_image: bool) -> bool {
         if !path.is_file() {
-            return;
+            return false;
         }
         let Some(path_str) = path.to_str() else {
-            return;
+            return false;
         };
         let Ok(c_path) = CString::new(path_str) else {
-            return;
+            return false;
         };
-        unsafe {
-            let pool = objc_autoreleasePoolPush();
-            let bytes = ICON_PNG.as_ptr() as *const c_void;
-            let data = send2::<Id, *const c_void, usize>(
-                class("NSData"),
-                selector("dataWithBytes:length:"),
-                bytes,
-                ICON_PNG.len(),
-            );
-            let image = if data.is_null() {
-                std::ptr::null_mut()
+        let pool = objc_autoreleasePoolPush();
+        let workspace = send0::<Id>(class("NSWorkspace"), selector("sharedWorkspace"));
+        let mut was_set = false;
+        if !workspace.is_null() {
+            let image = if build_image {
+                let bytes = ICON_PNG.as_ptr() as *const c_void;
+                let data = send2::<Id, *const c_void, usize>(
+                    class("NSData"),
+                    selector("dataWithBytes:length:"),
+                    bytes,
+                    ICON_PNG.len(),
+                );
+                if data.is_null() {
+                    std::ptr::null_mut()
+                } else {
+                    let alloc = send0::<Id>(class("NSImage"), selector("alloc"));
+                    send1::<Id, Id>(alloc, selector("initWithData:"), data)
+                }
             } else {
-                let alloc = send0::<Id>(class("NSImage"), selector("alloc"));
-                send1::<Id, Id>(alloc, selector("initWithData:"), data)
+                // Passing nil resets the file to its default icon.
+                std::ptr::null_mut()
             };
-            let workspace = send0::<Id>(class("NSWorkspace"), selector("sharedWorkspace"));
-            if !image.is_null() && !workspace.is_null() {
+            if !build_image || !image.is_null() {
                 let file = send1::<Id, *const i8>(
                     class("NSString"),
                     selector("stringWithUTF8String:"),
@@ -309,12 +350,27 @@ mod imp {
                 );
                 if ok == 0 {
                     log::debug!(
-                        "NSWorkspace could not set vault icon for {}",
+                        "NSWorkspace could not update vault icon for {}",
                         path.display()
                     );
+                } else {
+                    was_set = true;
                 }
             }
-            objc_autoreleasePoolPop(pool);
+        }
+        objc_autoreleasePoolPop(pool);
+        was_set
+    }
+
+    pub fn decorate_vault(path: &Path) {
+        unsafe {
+            apply_file_icon(path, true);
+        }
+    }
+
+    pub fn unregister(vault_path: &Path) {
+        unsafe {
+            apply_file_icon(vault_path, false);
         }
     }
 
@@ -432,17 +488,62 @@ mod imp {
             );
         }
         if changed {
-            let _ = Command::new("update-mime-database")
-                .arg(data.join("mime"))
-                .status();
-            let _ = Command::new("update-desktop-database")
-                .arg(data.join("applications"))
-                .status();
-            let _ = Command::new("gtk-update-icon-cache")
-                .arg("-f")
-                .arg("-t")
-                .arg(data.join("icons").join("hicolor"))
-                .status();
+            refresh_caches(&data);
+        }
+    }
+
+    fn refresh_caches(data: &Path) {
+        let _ = Command::new("update-mime-database")
+            .arg(data.join("mime"))
+            .status();
+        let _ = Command::new("update-desktop-database")
+            .arg(data.join("applications"))
+            .status();
+        let _ = Command::new("gtk-update-icon-cache")
+            .arg("-f")
+            .arg("-t")
+            .arg(data.join("icons").join("hicolor"))
+            .status();
+    }
+
+    pub fn unregister(_vault_path: &Path) {
+        let Some(data) = data_home() else {
+            return;
+        };
+        let mut targets = vec![
+            data.join("mime").join("packages").join("keyseal.xml"),
+            data.join("applications").join("keyseal.desktop"),
+            data.join("icons")
+                .join("hicolor")
+                .join("scalable")
+                .join("mimetypes")
+                .join(format!("{MIME_TYPE}.svg")),
+        ];
+        for size in ICON_PNG_SIZES {
+            let dir = format!("{size}x{size}");
+            targets.push(
+                data.join("icons")
+                    .join("hicolor")
+                    .join(&dir)
+                    .join("mimetypes")
+                    .join(format!("{MIME_TYPE}.png")),
+            );
+            targets.push(
+                data.join("icons")
+                    .join("hicolor")
+                    .join(&dir)
+                    .join("apps")
+                    .join("keyseal.png"),
+            );
+        }
+        let mut changed = false;
+        for path in targets {
+            if fs::remove_file(&path).is_ok() {
+                changed = true;
+            }
+        }
+        if changed {
+            refresh_caches(&data);
         }
     }
 
@@ -455,4 +556,5 @@ mod imp {
 
     pub fn register() {}
     pub fn decorate_vault(_path: &Path) {}
+    pub fn unregister(_vault_path: &Path) {}
 }

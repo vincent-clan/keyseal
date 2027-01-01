@@ -514,6 +514,24 @@ static EXACT: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
         ("验证码绑定链接", "Verification enrollment link"),
         ("验证码（TOTP）", "Verification code (TOTP)"),
         ("默认使用签发方与账号", "Defaults to issuer and account"),
+        ("文件图标", "File icon"),
+        ("已注册 .keyseal 文件图标", ".keyseal file icon registered"),
+        ("未注册 .keyseal 文件图标", ".keyseal file icon not registered"),
+        (
+            "保险库文件会显示 Keyseal 图标；Windows 与 Linux 还支持双击打开。",
+            "Vault files show the Keyseal icon; double-click to open is supported on Windows and Linux.",
+        ),
+        ("保险库文件使用系统默认图标。", "Vault files use the system default icon."),
+        ("取消注册图标", "Unregister icon"),
+        ("重新注册图标", "Register icon"),
+        (
+            "已取消注册 .keyseal 文件图标",
+            "Unregistered the .keyseal file icon",
+        ),
+        (
+            "已重新注册 .keyseal 文件图标",
+            "Registered the .keyseal file icon",
+        ),
         // Core error messages (exact matches)
         ("主密码错误，或保险库文件已损坏", "Invalid master password or corrupt vault file"),
         ("主密码错误", "Invalid master password"),

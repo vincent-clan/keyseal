@@ -1419,6 +1419,7 @@ pub fn password_generator_ui(
                 TextEdit::singleline(&mut form.value)
                     .font(egui::FontId::monospace(16.0))
                     .frame(Frame::NONE)
+                    .align(egui::Align2::LEFT_CENTER)
                     .desired_width(f32::INFINITY)
                     .text_color(p.text),
             );
@@ -1530,6 +1531,78 @@ pub fn settings_ui(
                     }
                 });
             });
+            ui.add_space(8.0);
+
+            section_label(ui, crate::i18n::tr("文件图标"), p);
+            Frame::new()
+                .fill(p.card)
+                .corner_radius(12.0)
+                .inner_margin(Margin::same(14))
+                .show(ui, |ui| {
+                    ui.set_width((ui.available_width() - 28.0).max(100.0));
+                    ui.horizontal(|ui| {
+                        let registered = app.prefs.register_file_icon;
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.label(
+                                RichText::new(if registered {
+                                    crate::i18n::tr("已注册 .keyseal 文件图标")
+                                } else {
+                                    crate::i18n::tr("未注册 .keyseal 文件图标")
+                                })
+                                .size(13.0)
+                                .color(p.text),
+                            );
+                            ui.label(
+                                RichText::new(if registered {
+                                    crate::i18n::tr(
+                                        "保险库文件会显示 Keyseal 图标；Windows 与 Linux 还支持双击打开。",
+                                    )
+                                } else {
+                                    crate::i18n::tr("保险库文件使用系统默认图标。")
+                                })
+                                .size(11.5)
+                                .color(p.text_secondary),
+                            );
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let label = if registered {
+                                crate::i18n::tr("取消注册图标")
+                            } else {
+                                crate::i18n::tr("重新注册图标")
+                            };
+                            if button(
+                                ui,
+                                label,
+                                p,
+                                if registered {
+                                    ButtonKind::Secondary
+                                } else {
+                                    ButtonKind::Primary
+                                },
+                            )
+                            .clicked()
+                            {
+                                if registered {
+                                    crate::file_assoc::unregister(&app.vault_path);
+                                    app.prefs.register_file_icon = false;
+                                    let _ = app.prefs.save();
+                                    app.toast_success(crate::i18n::tr(
+                                        "已取消注册 .keyseal 文件图标",
+                                    ));
+                                } else {
+                                    crate::file_assoc::register();
+                                    crate::file_assoc::decorate_vault(&app.vault_path);
+                                    app.prefs.register_file_icon = true;
+                                    let _ = app.prefs.save();
+                                    app.toast_success(crate::i18n::tr(
+                                        "已重新注册 .keyseal 文件图标",
+                                    ));
+                                }
+                            }
+                        });
+                    });
+                });
             ui.add_space(8.0);
 
             section_label(ui, crate::i18n::tr("安全"), p);

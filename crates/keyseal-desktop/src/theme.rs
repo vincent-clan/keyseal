@@ -55,6 +55,13 @@ pub struct AppPrefs {
     pub update_channel: UpdateChannel,
     #[serde(default)]
     pub last_vault_path: Option<PathBuf>,
+    /// Register the `.keyseal` file icon/association on startup.
+    #[serde(default = "default_true")]
+    pub register_file_icon: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -81,6 +88,7 @@ impl Default for AppPrefs {
             language: crate::i18n::LanguagePref::Zh,
             update_channel: UpdateChannel::Stable,
             last_vault_path: None,
+            register_file_icon: true,
         }
     }
 }
@@ -568,4 +576,21 @@ fn specular_arc(x: f32, y: f32) -> f32 {
             .min(((x - p1.0).powi(2) + (y - p1.1).powi(2)).sqrt())
     };
     (0.675 - dist).clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AppPrefs;
+
+    #[test]
+    fn file_icon_pref_defaults_to_enabled_and_preserves_disabled() {
+        let legacy: AppPrefs = serde_json::from_str(
+            r#"{"theme":"system","language":"zh","update_channel":"stable","last_vault_path":null}"#,
+        )
+        .unwrap();
+        assert!(legacy.register_file_icon);
+
+        let disabled: AppPrefs = serde_json::from_str(r#"{"register_file_icon":false}"#).unwrap();
+        assert!(!disabled.register_file_icon);
+    }
 }

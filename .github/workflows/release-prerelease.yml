@@ -140,15 +140,17 @@ jobs:
               fi
             done
             cp packaging/macos/* "$stage/packaging/macos/"
-            chmod +x "$stage/packaging/macos/install-native-host.sh" "$stage/packaging/macos/uninstall-native-host.sh"
+            chmod +x "$stage/packaging/macos/install-native-host.sh" "$stage/packaging/macos/uninstall-native-host.sh" "$stage/packaging/macos/uninstall-desktop.sh"
             cp -r browser-extension/. "$stage/browser-extension/"
             cp README.md README.zh-CN.md LICENSE "$stage/"
             tar -C dist -czf "dist/${stage_macos}.tar.gz" "$stage_macos"
             echo "artifact=${stage_macos}.tar.gz" >> "$GITHUB_OUTPUT"
           else
             stage="dist/${stage_linux}"
-            mkdir -p "$stage/browser-extension" "$stage/target/release"
+            mkdir -p "$stage/browser-extension" "$stage/packaging/linux" "$stage/target/release"
             cp target/release/keyseal target/release/keyseal-native-host "$stage/target/release/"
+            cp packaging/linux/* "$stage/packaging/linux/"
+            chmod +x "$stage/packaging/linux/uninstall-desktop.sh"
             cp -r browser-extension/. "$stage/browser-extension/"
             cp README.md README.zh-CN.md LICENSE "$stage/"
             tar -C dist -czf "dist/${stage_linux}.tar.gz" "$stage_linux"

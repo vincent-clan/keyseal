@@ -155,6 +155,9 @@ impl KeysealApp {
         let mut prefs = AppPrefs::load();
         crate::i18n::set_language(prefs.language);
         theme::install(&cc.egui_ctx, &prefs);
+        if prefs.register_file_icon {
+            crate::file_assoc::register();
+        }
         // Opening a `.keyseal` file from Explorer / Finder / a desktop entry
         // passes the vault path as the first argument.
         let cli_vault = std::env::args_os().skip(1).map(PathBuf::from).find(|path| {
@@ -175,7 +178,9 @@ impl KeysealApp {
                 .filter(|path| path.is_file())
                 .unwrap_or_else(storage::default_vault_path)
         };
-        crate::file_assoc::decorate_vault(&vault_path);
+        if prefs.register_file_icon {
+            crate::file_assoc::decorate_vault(&vault_path);
+        }
         let creating = !vault_path.is_file();
         Self {
             prefs,
@@ -389,7 +394,9 @@ impl KeysealApp {
 
     fn after_unlocked(&mut self, session: VaultSession, ctx: &Context, created: bool) {
         self.session = Some(session);
-        crate::file_assoc::decorate_vault(&self.vault_path);
+        if self.prefs.register_file_icon {
+            crate::file_assoc::decorate_vault(&self.vault_path);
+        }
         self.filter = Filter::All;
         self.search.clear();
         self.detail = DetailState::default();
@@ -499,7 +506,9 @@ impl KeysealApp {
     pub fn finish_import(&mut self, destination: PathBuf) {
         let default_path = storage::default_vault_path();
         self.vault_path = destination;
-        crate::file_assoc::decorate_vault(&self.vault_path);
+        if self.prefs.register_file_icon {
+            crate::file_assoc::decorate_vault(&self.vault_path);
+        }
         self.prefs.last_vault_path = if self.vault_path == default_path {
             None
         } else {

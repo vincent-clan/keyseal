@@ -175,6 +175,14 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\install-credential-pr
 
 图标资源位于 `assets/icons/`（`keyseal.ico`、`keyseal-*.png`、`logo.svg`），并已编入桌面端二进制。
 
+可以在「设置 → 文件图标」中点击「取消注册图标」立即移除关联与图标（偏好会保存在 `config.json` 的 `register_file_icon` 中，之后启动不会再次注册）；也可随时点击「重新注册图标」恢复。卸载时对应的清理脚本为：
+
+- Windows：`packaging\windows\uninstall-desktop.ps1`
+- macOS：`packaging/macos/uninstall-desktop.sh`（清理 `~/Documents/Keyseal/*.keyseal` 或指定文件的自定义图标）
+- Linux：`packaging/linux/uninstall-desktop.sh`
+
+这些脚本只移除文件类型关联、图标与桌面项，不会删除保险库、`config.json` 或浏览器 native host；也可以运行 `keyseal --unregister-file-icon` 完成同样的清理。
+
 ### 自定义保险库位置
 
 - 解锁界面点击「打开其他保险库…」，选择已有 `.keyseal` 文件；
@@ -218,7 +226,20 @@ macOS 更新 native host 后需要重新运行安装脚本；Windows 也建议�
    powershell -ExecutionPolicy Bypass -File packaging\windows\uninstall-credential-provider.ps1
    ```
 5. 在浏览器扩展管理页移除 Keyseal 扩展。
-6. 删除可执行文件；如确认不再需要数据，再手动删除保险库目录（**不可恢复**，请先备份）：
+6. 清理 `.keyseal` 文件关联与图标（也可在「设置 → 文件图标」中点击「取消注册图标」）：
+   - Windows：
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File packaging\windows\uninstall-desktop.ps1
+     ```
+   - macOS：
+     ```bash
+     ./packaging/macos/uninstall-desktop.sh
+     ```
+   - Linux：
+     ```bash
+     ./packaging/linux/uninstall-desktop.sh
+     ```
+7. 删除可执行文件；如确认不再需要数据，再手动删除保险库目录（**不可恢复**，请先备份）：
    - Windows：`%USERPROFILE%\Documents\Keyseal\`
    - macOS：`~/Documents/Keyseal/`
    - Linux：`~/Documents/Keyseal/`

@@ -1,8 +1,8 @@
 use std::f32::consts::{PI, TAU};
 
 use eframe::egui::{
-    self, Color32, CornerRadius, CursorIcon, FontId, Frame, Margin, Painter, Pos2, Rect, Response,
-    RichText, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, Vec2,
+    self, Align2, Color32, CornerRadius, CursorIcon, FontId, Frame, Margin, Painter, Pos2, Rect,
+    Response, RichText, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, Vec2,
 };
 use egui::text::{LayoutJob, TextWrapping};
 use keyseal_core::qr::QrMatrix;
@@ -191,6 +191,7 @@ pub fn text_field_width(
                     .hint_text(RichText::new(hint).color(p.text_tertiary))
                     .password(password)
                     .frame(Frame::NONE)
+                    .align(Align2::LEFT_CENTER)
                     .desired_width(f32::INFINITY)
                     .text_color(p.text),
             )
@@ -251,6 +252,7 @@ pub fn search_field(ui: &mut Ui, value: &mut String, p: &Palette) -> Response {
                     TextEdit::singleline(value)
                         .hint_text(RichText::new(crate::i18n::tr("搜索")).color(p.text_tertiary))
                         .frame(Frame::NONE)
+                        .align(Align2::LEFT_CENTER)
                         .desired_width(f32::INFINITY)
                         .text_color(p.text),
                 )
