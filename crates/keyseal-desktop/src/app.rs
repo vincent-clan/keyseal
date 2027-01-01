@@ -24,10 +24,10 @@ use crate::modals::{
 use crate::theme::{self, AppPrefs, Palette, UpdateChannel};
 use crate::update::{check_for_update, current, ReleaseInfo, UpdateError};
 use crate::widgets::{
-    button, button_full, button_with, card_frame, divider, error_banner, icon_button,
+    button, button_full, button_with, card_frame, display_font, divider, error_banner, icon_button,
     icon_button_tinted, info_banner, link_button, list_row_shell, modal_frame, paint_badge,
-    paint_icon, paint_ring, paint_text, paint_text_right, search_field, section_label, sidebar_row,
-    text_field_width, ButtonKind, Icon,
+    paint_brand_mark, paint_glow, paint_icon, paint_ring, paint_text, paint_text_right,
+    search_field, section_label, sidebar_row, text_field_width, ButtonKind, Icon,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -564,54 +564,101 @@ impl KeysealApp {
             .frame(Frame::new().fill(p.bg))
             .show(ui, |ui| {
                 let rect = ui.max_rect();
-                ui.painter().circle_filled(
+                paint_glow(
+                    ui.painter(),
                     egui::pos2(
-                        rect.left() + rect.width() * 0.12,
-                        rect.top() + rect.height() * 0.18,
+                        rect.left() + rect.width() * 0.2,
+                        rect.top() + rect.height() * 0.16,
                     ),
-                    270.0,
-                    p.accent_soft,
+                    420.0,
+                    p.accent,
+                    0.30,
                 );
-                ui.painter().circle_filled(
+                paint_glow(
+                    ui.painter(),
                     egui::pos2(
-                        rect.right() - rect.width() * 0.1,
-                        rect.bottom() - rect.height() * 0.08,
+                        rect.right() - rect.width() * 0.12,
+                        rect.bottom() - rect.height() * 0.06,
                     ),
-                    310.0,
-                    p.purple_soft,
+                    460.0,
+                    p.purple,
+                    0.20,
+                );
+                paint_glow(
+                    ui.painter(),
+                    egui::pos2(rect.center().x, rect.top() + rect.height() * 0.42),
+                    300.0,
+                    p.warning,
+                    if p.dark { 0.08 } else { 0.05 },
+                );
+                // Seal motif watermark behind the lock card.
+                let seal_center = egui::pos2(rect.center().x, rect.top() + 150.0);
+                ui.painter().circle_stroke(
+                    seal_center,
+                    164.0,
+                    Stroke::new(
+                        1.0,
+                        Color32::from_rgba_unmultiplied(
+                            p.accent.r(),
+                            p.accent.g(),
+                            p.accent.b(),
+                            34,
+                        ),
+                    ),
+                );
+                ui.painter().circle_stroke(
+                    seal_center,
+                    236.0,
+                    Stroke::new(
+                        1.0,
+                        Color32::from_rgba_unmultiplied(
+                            p.accent.r(),
+                            p.accent.g(),
+                            p.accent.b(),
+                            18,
+                        ),
+                    ),
                 );
 
-                let top = ((ui.available_height() - 610.0) * 0.35).clamp(16.0, 110.0);
+                let top = ((ui.available_height() - 620.0) * 0.32).clamp(14.0, 100.0);
                 ui.add_space(top);
-                let card_w = 440.0;
+                let card_w = 448.0;
                 let creating = self.auth.creating;
 
                 ui.vertical_centered(|ui| {
-                    let (badge, _) = ui.allocate_exact_size(Vec2::splat(76.0), Sense::hover());
-                    paint_badge(ui.painter(), badge, Icon::Key, p.accent);
-                    ui.add_space(6.0);
-                    ui.label(RichText::new("Keyseal").size(30.0).strong().color(p.text));
+                    let (badge, _) = ui.allocate_exact_size(Vec2::splat(74.0), Sense::hover());
+                    paint_brand_mark(ui.painter(), badge);
+                    ui.add_space(12.0);
+                    ui.label(
+                        RichText::new("Keyseal")
+                            .font(display_font(34.0))
+                            .color(p.text),
+                    );
                     ui.label(
                         RichText::new(crate::i18n::tr("你的密码、通行密钥与验证码，只属于这台设备"))
                             .size(13.0)
                             .color(p.text_secondary),
                     );
-                    ui.add_space(18.0);
+                    ui.add_space(22.0);
 
                     let mut submit = false;
                     Frame::new()
-                        .fill(p.card)
+                        .fill(if p.dark {
+                            Color32::from_rgba_unmultiplied(p.card.r(), p.card.g(), p.card.b(), 235)
+                        } else {
+                            p.card
+                        })
                         .stroke(Stroke::new(1.0, p.border))
-                        .corner_radius(18.0)
-                        .inner_margin(Margin::same(24))
+                        .corner_radius(20.0)
+                        .inner_margin(Margin::same(26))
                         .shadow(egui::epaint::Shadow {
-                            offset: [0, 10],
-                            blur: 28,
+                            offset: [0, 16],
+                            blur: 44,
                             spread: 0,
                             color: p.shadow,
                         })
                         .show(ui, |ui| {
-                            ui.set_width(card_w - 48.0);
+                            ui.set_width(card_w - 52.0);
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing.y = 9.0;
                                 ui.label(
@@ -620,8 +667,7 @@ impl KeysealApp {
                                     } else {
                                         crate::i18n::tr("欢迎回来")
                                     })
-                                    .size(19.0)
-                                    .strong()
+                                    .font(display_font(20.0))
                                     .color(p.text),
                                 );
                                 ui.label(
@@ -762,20 +808,35 @@ impl KeysealApp {
                         self.attempt_auth(ui.ctx());
                     }
 
-                    ui.add_space(14.0);
+                    ui.add_space(18.0);
+                    let footer = crate::i18n::tr(
+                        "Argon2id + XChaCha20-Poly1305 · 仅本地存储 · 不联网",
+                    );
+                    let footer_w = ui
+                        .painter()
+                        .layout_no_wrap(
+                            footer.to_owned(),
+                            FontId::proportional(11.5),
+                            p.text_tertiary,
+                        )
+                        .size()
+                        .x;
                     ui.horizontal(|ui| {
-                        ui.add_space((ui.available_width() - 310.0).max(0.0) * 0.5);
+                        let total = 14.0 + 7.0 + footer_w;
+                        ui.add_space((ui.available_width() - total).max(0.0) * 0.5);
+                        let (icon_rect, _) =
+                            ui.allocate_exact_size(Vec2::new(14.0, 18.0), Sense::hover());
                         paint_icon(
                             ui.painter(),
-                            ui.cursor().min + Vec2::new(8.0, 9.0),
+                            icon_rect.center(),
                             14.0,
                             Icon::Lock,
                             p.text_tertiary,
                             false,
                         );
-                        ui.add_space(16.0);
+                        ui.spacing_mut().item_spacing.x = 7.0;
                         ui.label(
-                            RichText::new(crate::i18n::tr("Argon2id + XChaCha20-Poly1305 · 仅本地存储 · 不联网"))
+                            RichText::new(footer)
                                 .size(11.5)
                                 .color(p.text_tertiary),
                         );
@@ -796,11 +857,11 @@ impl KeysealApp {
 
         Panel::left("keyseal-sidebar")
             .resizable(false)
-            .exact_size(228.0)
+            .exact_size(236.0)
             .frame(
                 Frame::new()
                     .fill(p.sidebar)
-                    .inner_margin(Margin::symmetric(12, 14)),
+                    .inner_margin(Margin::symmetric(14, 16)),
             )
             .show(ui, |ui| self.sidebar_ui(ui, p));
 
@@ -810,11 +871,11 @@ impl KeysealApp {
 
         Panel::left("keyseal-list")
             .resizable(false)
-            .exact_size(342.0)
+            .exact_size(348.0)
             .frame(
                 Frame::new()
                     .fill(p.list_bg)
-                    .inner_margin(Margin::symmetric(10, 14)),
+                    .inner_margin(Margin::symmetric(14, 16)),
             )
             .show(ui, |ui| self.list_ui(ui, p));
 
@@ -825,12 +886,16 @@ impl KeysealApp {
 
     fn sidebar_ui(&mut self, ui: &mut Ui, p: &Palette) {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 9.0;
-            let (badge, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
-            paint_badge(ui.painter(), badge, Icon::Key, p.accent);
+            ui.spacing_mut().item_spacing.x = 10.0;
+            let (mark, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+            paint_brand_mark(ui.painter(), mark);
             ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.label(RichText::new("Keyseal").size(16.0).strong().color(p.text));
+                ui.spacing_mut().item_spacing.y = 1.0;
+                ui.label(
+                    RichText::new("Keyseal")
+                        .font(display_font(16.5))
+                        .color(p.text),
+                );
                 ui.label(
                     RichText::new(crate::i18n::tr("本地加密保险库"))
                         .size(10.5)
@@ -838,7 +903,7 @@ impl KeysealApp {
                 );
             });
         });
-        ui.add_space(12.0);
+        ui.add_space(14.0);
         if button_full(
             ui,
             crate::i18n::tr("新建项目"),
@@ -850,8 +915,7 @@ impl KeysealApp {
         {
             self.modal = Some(Modal::AddMenu);
         }
-        ui.add_space(14.0);
-        section_label(ui, crate::i18n::tr("资料库"), p);
+        ui.add_space(16.0);
 
         let (total, favorites, logins, passkeys, totp, notes) = match self.session.as_ref() {
             Some(session) => {
@@ -905,70 +969,86 @@ impl KeysealApp {
                 Some(notes),
             ),
         ];
-        for (filter, label, icon, count) in rows {
-            if sidebar_row(ui, label, icon, count, self.filter == filter, p).clicked() {
-                self.filter = filter;
-                self.search.clear();
-                self.selected = self.filtered_ids().first().copied();
-                self.detail = DetailState::default();
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            section_label(ui, crate::i18n::tr("资料库"), p);
+            ui.add_space(2.0);
+            for (filter, label, icon, count) in rows {
+                if sidebar_row(ui, label, icon, count, self.filter == filter, p).clicked() {
+                    self.filter = filter;
+                    self.search.clear();
+                    self.selected = self.filtered_ids().first().copied();
+                    self.detail = DetailState::default();
+                }
             }
-        }
+        });
 
         ui.add_space(12.0);
-        section_label(ui, crate::i18n::tr("工具"), p);
-        if sidebar_row(ui, crate::i18n::tr("密码生成器"), Icon::Key, None, false, p).clicked()
-        {
-            self.modal = Some(Modal::PasswordGenerator(PasswordGeneratorForm::new()));
-        }
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            section_label(ui, crate::i18n::tr("工具"), p);
+            ui.add_space(2.0);
+            if sidebar_row(ui, crate::i18n::tr("密码生成器"), Icon::Key, None, false, p).clicked()
+            {
+                self.modal = Some(Modal::PasswordGenerator(PasswordGeneratorForm::new()));
+            }
+        });
 
-        let bottom = 116.0;
-        let gap = (ui.available_height() - bottom).max(10.0);
-        ui.add_space(gap);
-        divider(ui, p);
         let auto_lock = self
             .session
             .as_ref()
             .map(|session| session.vault().settings.auto_lock_minutes)
             .unwrap_or(0);
-        ui.horizontal(|ui| {
-            let (dot, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-            ui.painter().circle_filled(dot.center(), 4.0, p.success);
-            ui.spacing_mut().item_spacing.x = 6.0;
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.label(
-                    RichText::new(crate::i18n::tr("已解锁"))
-                        .size(12.0)
-                        .color(p.text),
-                );
-                ui.label(
-                    RichText::new(if auto_lock == 0 {
-                        crate::i18n::tr("不会自动锁定").to_string()
-                    } else if auto_lock == 60 {
-                        crate::i18n::tr("闲置 1 小时后锁定").to_string()
-                    } else {
-                        crate::i18n::tf("闲置 {} 分钟后锁定", &[auto_lock.to_string()])
-                    })
-                    .size(10.5)
-                    .color(p.text_tertiary),
-                );
-            });
+        ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            if button_full(ui, crate::i18n::tr("设置"), p, ButtonKind::Ghost, 32.0).clicked() {
+                self.modal = Some(Modal::Settings(SettingsForm::from_app(self)));
+            }
+            if button_full(
+                ui,
+                crate::i18n::tr("立即锁定"),
+                p,
+                ButtonKind::Secondary,
+                34.0,
+            )
+            .clicked()
+            {
+                self.lock_vault(ui.ctx(), None);
+            }
+            Frame::new()
+                .fill(p.card)
+                .stroke(Stroke::new(1.0, p.border))
+                .corner_radius(13.0)
+                .inner_margin(Margin::same(12))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let (dot, _) =
+                            ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+                        ui.painter().circle_filled(dot.center(), 3.5, p.success);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 1.0;
+                            ui.label(
+                                RichText::new(crate::i18n::tr("已解锁"))
+                                    .size(12.5)
+                                    .color(p.text),
+                            );
+                            ui.label(
+                                RichText::new(if auto_lock == 0 {
+                                    crate::i18n::tr("不会自动锁定").to_string()
+                                } else if auto_lock == 60 {
+                                    crate::i18n::tr("闲置 1 小时后锁定").to_string()
+                                } else {
+                                    crate::i18n::tf("闲置 {} 分钟后锁定", &[auto_lock.to_string()])
+                                })
+                                .size(10.5)
+                                .color(p.text_tertiary),
+                            );
+                        });
+                    });
+                });
         });
-        ui.add_space(2.0);
-        if button_full(
-            ui,
-            crate::i18n::tr("立即锁定"),
-            p,
-            ButtonKind::Secondary,
-            34.0,
-        )
-        .clicked()
-        {
-            self.lock_vault(ui.ctx(), None);
-        }
-        if button_full(ui, crate::i18n::tr("设置"), p, ButtonKind::Ghost, 32.0).clicked() {
-            self.modal = Some(Modal::Settings(SettingsForm::from_app(self)));
-        }
     }
 
     fn list_ui(&mut self, ui: &mut Ui, p: &Palette) {
@@ -976,21 +1056,27 @@ impl KeysealApp {
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(self.filter.title())
-                    .size(21.0)
-                    .strong()
+                    .font(display_font(22.0))
                     .color(p.text),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(
-                    RichText::new(crate::i18n::tf("{} 项", &[ids.len().to_string()]))
-                        .size(12.0)
-                        .color(p.text_tertiary),
-                );
+                Frame::new()
+                    .fill(p.card_alt)
+                    .corner_radius(9.0)
+                    .inner_margin(Margin::symmetric(8, 3))
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(crate::i18n::tf("{} 项", &[ids.len().to_string()]))
+                                .size(11.0)
+                                .color(p.text_secondary),
+                        );
+                    });
             });
         });
-        ui.add_space(2.0);
+        ui.add_space(8.0);
         search_field(ui, &mut self.search, p);
         if !self.search.is_empty() {
+            ui.add_space(2.0);
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if link_button(ui, crate::i18n::tr("清除搜索"), p).clicked() {
@@ -999,7 +1085,7 @@ impl KeysealApp {
                 });
             });
         }
-        ui.add_space(4.0);
+        ui.add_space(6.0);
 
         let now = now_unix().max(0) as u64;
         let selected = self.selected;
@@ -1013,22 +1099,23 @@ impl KeysealApp {
             .id_salt("keyseal-item-list")
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
                 if ids.is_empty() {
-                    ui.add_space(40.0);
+                    ui.add_space(54.0);
                     ui.vertical_centered(|ui| {
-                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(48.0), Sense::hover());
+                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(52.0), Sense::hover());
                         paint_badge(ui.painter(), rect, Icon::Search, p.text_tertiary);
-                        ui.add_space(6.0);
+                        ui.add_space(10.0);
                         ui.label(
                             RichText::new(if search_active {
                                 crate::i18n::tr("没有找到匹配的项目")
                             } else {
                                 filter.empty_title()
                             })
-                            .size(14.0)
-                            .color(p.text)
-                            .strong(),
+                            .font(display_font(15.0))
+                            .color(p.text),
                         );
+                        ui.add_space(2.0);
                         ui.label(
                             RichText::new(if search_active {
                                 crate::i18n::tr("试试其他关键词，或清除搜索")
@@ -1068,6 +1155,22 @@ impl KeysealApp {
             .and_then(|id| session.vault().get(id).cloned());
         let vault_empty = session.vault().items.is_empty();
 
+        let area = ui.max_rect();
+        paint_glow(
+            ui.painter(),
+            egui::pos2(area.right() - 70.0, area.top() + 40.0),
+            420.0,
+            p.accent,
+            if p.dark { 0.16 } else { 0.07 },
+        );
+        paint_glow(
+            ui.painter(),
+            egui::pos2(area.left() + 20.0, area.bottom() - 20.0),
+            380.0,
+            p.purple,
+            if p.dark { 0.12 } else { 0.05 },
+        );
+
         match item {
             Some(item) => {
                 let now = now_unix().max(0) as u64;
@@ -1076,29 +1179,25 @@ impl KeysealApp {
             }
             None => {
                 ui.vertical_centered(|ui| {
-                    ui.add_space(((ui.available_height() - 280.0) * 0.32).clamp(24.0, 140.0));
-                    let (badge, _) = ui.allocate_exact_size(Vec2::splat(68.0), Sense::hover());
-                    paint_badge(
-                        ui.painter(),
-                        badge,
-                        if vault_empty { Icon::Key } else { Icon::Shield },
-                        if vault_empty {
-                            p.accent
-                        } else {
-                            p.text_tertiary
-                        },
-                    );
-                    ui.add_space(10.0);
+                    ui.add_space(((ui.available_height() - 300.0) * 0.30).clamp(24.0, 140.0));
+                    if vault_empty {
+                        let (mark, _) = ui.allocate_exact_size(Vec2::splat(72.0), Sense::hover());
+                        paint_brand_mark(ui.painter(), mark);
+                    } else {
+                        let (badge, _) = ui.allocate_exact_size(Vec2::splat(62.0), Sense::hover());
+                        paint_badge(ui.painter(), badge, Icon::Shield, p.text_tertiary);
+                    }
+                    ui.add_space(12.0);
                     ui.label(
                         RichText::new(if vault_empty {
                             crate::i18n::tr("开始使用 Keyseal")
                         } else {
                             crate::i18n::tr("选择一个项目")
                         })
-                        .size(20.0)
-                        .strong()
+                        .font(display_font(23.0))
                         .color(p.text),
                     );
+                    ui.add_space(2.0);
                     ui.label(
                         RichText::new(if vault_empty {
                             crate::i18n::tr("你的密码、通行密钥和验证码会加密保存在这台设备上。")
@@ -1109,9 +1208,9 @@ impl KeysealApp {
                         .color(p.text_secondary),
                     );
                     if vault_empty {
-                        ui.add_space(14.0);
+                        ui.add_space(18.0);
                         ui.horizontal(|ui| {
-                            ui.add_space((ui.available_width() - 470.0).max(0.0) * 0.5);
+                            ui.add_space((ui.available_width() - 430.0).max(0.0) * 0.5);
                             if button_with(
                                 ui,
                                 crate::i18n::tr("新建密码"),
@@ -1337,30 +1436,22 @@ impl KeysealApp {
     fn titlebar_ui(&mut self, ui: &mut Ui, p: &Palette) {
         let ctx = ui.ctx().clone();
         let bar = ui.max_rect();
-        let painter = ui.painter();
+        let painter = ui.painter().clone();
         painter.rect_filled(bar, 0.0, p.sidebar);
         painter.line_segment(
             [bar.left_bottom(), bar.right_bottom()],
             Stroke::new(1.0, p.separator),
         );
 
-        let icon_rect = egui::Rect::from_center_size(
-            egui::pos2(bar.left() + 21.0, bar.center().y),
-            Vec2::splat(18.0),
-        );
-        paint_badge(ui.painter(), icon_rect, Icon::Key, p.accent);
-        painter.text(
-            egui::pos2(icon_rect.right() + 9.0, bar.center().y),
-            Align2::LEFT_CENTER,
-            "Keyseal",
-            FontId::proportional(12.5),
-            p.text_secondary,
-        );
-
+        let is_macos = cfg!(target_os = "macos");
+        // On macOS the native NSWindow keeps its rounded corners and traffic
+        // lights in the top-left corner; the title is centered and the rest of
+        // the bar drags the window. Windows/Linux draw controls on the right.
         let btn_w = 46.0;
-        let controls_w = btn_w * 3.0;
+        let controls_w = if is_macos { 0.0 } else { btn_w * 3.0 };
+        let drag_left = if is_macos { 78.0 } else { 0.0 };
         let drag_rect = egui::Rect::from_min_max(
-            bar.min,
+            egui::pos2(bar.left() + drag_left, bar.top()),
             egui::pos2((bar.right() - controls_w).max(bar.left()), bar.bottom()),
         );
         let drag = ui.interact(
@@ -1375,6 +1466,30 @@ impl KeysealApp {
         if drag.double_clicked() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
         }
+
+        if is_macos {
+            painter.text(
+                egui::pos2(bar.center().x, bar.center().y),
+                Align2::CENTER_CENTER,
+                "Keyseal",
+                display_font(13.5),
+                p.text_secondary,
+            );
+            return;
+        }
+
+        let icon_rect = egui::Rect::from_center_size(
+            egui::pos2(bar.left() + 22.0, bar.center().y),
+            Vec2::splat(20.0),
+        );
+        paint_brand_mark(&painter, icon_rect);
+        painter.text(
+            egui::pos2(icon_rect.right() + 9.0, bar.center().y),
+            Align2::LEFT_CENTER,
+            "Keyseal",
+            display_font(13.0),
+            p.text_secondary,
+        );
 
         let close_rect = egui::Rect::from_min_max(
             egui::pos2(bar.right() - btn_w, bar.top()),
@@ -1394,10 +1509,10 @@ impl KeysealApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
         }
         if minimize.hovered() {
-            ui.painter().rect_filled(minimize_rect, 0.0, p.hover);
+            painter.rect_filled(minimize_rect, 0.0, p.hover);
         }
         let ic = minimize_rect.center();
-        ui.painter().line_segment(
+        painter.line_segment(
             [
                 egui::pos2(ic.x - 5.0, ic.y + 1.0),
                 egui::pos2(ic.x + 5.0, ic.y + 1.0),
@@ -1416,7 +1531,7 @@ impl KeysealApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
         }
         if maximize.hovered() {
-            ui.painter().rect_filled(maximize_rect, 0.0, p.hover);
+            painter.rect_filled(maximize_rect, 0.0, p.hover);
         }
         let mc = maximize_rect.center();
         if maximized {
@@ -1424,9 +1539,9 @@ impl KeysealApp {
                 egui::Rect::from_min_size(egui::pos2(mc.x - 2.5, mc.y - 5.0), Vec2::new(7.0, 7.0));
             let front =
                 egui::Rect::from_min_size(egui::pos2(mc.x - 5.0, mc.y - 2.5), Vec2::new(7.0, 7.0));
-            ui.painter().rect_filled(front, 0.0, p.sidebar);
+            painter.rect_filled(front, 0.0, p.sidebar);
             for rect in [back, front] {
-                ui.painter().rect_stroke(
+                painter.rect_stroke(
                     rect,
                     0.0,
                     Stroke::new(1.1, p.text_secondary),
@@ -1434,7 +1549,7 @@ impl KeysealApp {
                 );
             }
         } else {
-            ui.painter().rect_stroke(
+            painter.rect_stroke(
                 egui::Rect::from_center_size(mc, Vec2::splat(10.0)),
                 0.0,
                 Stroke::new(1.1, p.text_secondary),
@@ -1453,8 +1568,7 @@ impl KeysealApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if close.hovered() {
-            ui.painter()
-                .rect_filled(close_rect, 0.0, Color32::from_rgb(232, 17, 35));
+            painter.rect_filled(close_rect, 0.0, Color32::from_rgb(229, 72, 77));
         }
         let cc = close_rect.center();
         let close_color = if close.hovered() {
@@ -1463,14 +1577,14 @@ impl KeysealApp {
             p.text_secondary
         };
         let d = 5.0;
-        ui.painter().line_segment(
+        painter.line_segment(
             [
                 egui::pos2(cc.x - d, cc.y - d),
                 egui::pos2(cc.x + d, cc.y + d),
             ],
             Stroke::new(1.2, close_color),
         );
-        ui.painter().line_segment(
+        painter.line_segment(
             [
                 egui::pos2(cc.x + d, cc.y - d),
                 egui::pos2(cc.x - d, cc.y + d),
@@ -1612,9 +1726,9 @@ fn item_subtitle(item: &Item) -> String {
 }
 
 fn list_row(ui: &mut Ui, item: &Item, selected: bool, p: &Palette, now: u64) -> egui::Response {
-    let (rect, response) = list_row_shell(ui, 72.0, selected, p);
+    let (rect, response) = list_row_shell(ui, 70.0, selected, p);
     let painter = ui.painter();
-    let badge_rect = egui::Rect::from_min_size(rect.min + Vec2::new(18.0, 17.0), Vec2::splat(38.0));
+    let badge_rect = egui::Rect::from_min_size(rect.min + Vec2::new(10.0, 15.0), Vec2::splat(40.0));
     paint_badge(painter, badge_rect, item_icon(item), item_accent(item, p));
     if item.has_totp() {
         painter.circle_filled(badge_rect.max - Vec2::new(2.0, 2.0), 9.0, p.list_bg);
@@ -1632,11 +1746,11 @@ fn list_row(ui: &mut Ui, item: &Item, selected: bool, p: &Palette, now: u64) -> 
     let totp = item.totp().and_then(|totp| totp.code_at(now).ok());
     let star_w = if item.favorite { 22.0 } else { 0.0 };
     let code_w = if totp.is_some() { 86.0 } else { 0.0 };
-    let text_x = rect.left() + 68.0;
+    let text_x = rect.left() + 62.0;
     let max_text_w = (rect.right() - 16.0 - code_w - star_w - text_x).max(40.0);
     paint_text(
         painter,
-        egui::pos2(text_x, rect.top() + 14.0),
+        egui::pos2(text_x, rect.top() + 13.0),
         max_text_w,
         &item.title,
         FontId::proportional(14.5),
@@ -1645,7 +1759,7 @@ fn list_row(ui: &mut Ui, item: &Item, selected: bool, p: &Palette, now: u64) -> 
     let subtitle = item_subtitle(item);
     paint_text(
         painter,
-        egui::pos2(text_x, rect.top() + 36.0),
+        egui::pos2(text_x, rect.top() + 35.0),
         max_text_w,
         &subtitle,
         FontId::proportional(12.0),
@@ -1655,7 +1769,7 @@ fn list_row(ui: &mut Ui, item: &Item, selected: bool, p: &Palette, now: u64) -> 
     if item.favorite {
         paint_icon(
             painter,
-            egui::pos2(rect.right() - 24.0, rect.top() + 15.0),
+            egui::pos2(rect.right() - 22.0, rect.top() + 14.0),
             12.0,
             Icon::Star,
             p.warning,
@@ -1664,10 +1778,10 @@ fn list_row(ui: &mut Ui, item: &Item, selected: bool, p: &Palette, now: u64) -> 
     }
 
     if let Some(code) = totp {
-        let code_top = if item.favorite { 26.0 } else { 21.0 };
+        let code_top = if item.favorite { 25.0 } else { 20.0 };
         paint_text_right(
             painter,
-            egui::pos2(rect.right() - 18.0, rect.top() + code_top),
+            egui::pos2(rect.right() - 16.0, rect.top() + code_top),
             82.0,
             &code.pretty(),
             FontId::monospace(16.0),
@@ -1675,7 +1789,7 @@ fn list_row(ui: &mut Ui, item: &Item, selected: bool, p: &Palette, now: u64) -> 
         );
         paint_text_right(
             painter,
-            egui::pos2(rect.right() - 18.0, rect.top() + code_top + 22.0),
+            egui::pos2(rect.right() - 16.0, rect.top() + code_top + 22.0),
             82.0,
             &crate::i18n::tf("{} 秒", &[code.remaining.to_string()]),
             FontId::proportional(11.0),
@@ -1709,7 +1823,7 @@ fn render_detail(
         .auto_shrink([false, false])
         .show(ui, |ui| {
             Frame::new()
-                .inner_margin(Margin::symmetric(28, 22))
+                .inner_margin(Margin::symmetric(32, 24))
                 .show(ui, |ui| {
                     detail_content(ui, item, p, state, now, &mut actions);
                 });
@@ -1727,19 +1841,18 @@ fn detail_content(
 ) {
     // Header
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 14.0;
-        let (badge, _) = ui.allocate_exact_size(Vec2::splat(58.0), Sense::hover());
+        ui.spacing_mut().item_spacing.x = 16.0;
+        let (badge, _) = ui.allocate_exact_size(Vec2::splat(62.0), Sense::hover());
         paint_badge(ui.painter(), badge, item_icon(item), item_accent(item, p));
         ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 3.0;
+            ui.spacing_mut().item_spacing.y = 4.0;
             ui.label(
                 RichText::new(if item.title.is_empty() {
                     crate::i18n::tr("未命名项目")
                 } else {
                     &item.title
                 })
-                .size(24.0)
-                .strong()
+                .font(display_font(26.0))
                 .color(p.text),
             );
             let subtitle = item_subtitle(item);
@@ -1856,6 +1969,7 @@ fn detail_content(
             ui.add_space(12.0);
             section_title(ui, crate::i18n::tr("笔记内容"), p);
             card_frame(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
                 if note.content.is_empty() {
                     ui.label(
                         RichText::new(crate::i18n::tr(
@@ -1878,6 +1992,7 @@ fn detail_content(
         ui.add_space(12.0);
         section_title(ui, crate::i18n::tr("备注"), p);
         card_frame(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.add(egui::Label::new(RichText::new(&item.notes).size(13.5).color(p.text)).wrap());
         });
     }
@@ -1908,8 +2023,8 @@ fn detail_content(
 fn detail_pill(ui: &mut Ui, text: &str, bg: Color32, fg: Color32) {
     Frame::new()
         .fill(bg)
-        .corner_radius(7.0)
-        .inner_margin(Margin::symmetric(7, 2))
+        .corner_radius(9.0)
+        .inner_margin(Margin::symmetric(8, 3))
         .show(ui, |ui| {
             ui.label(RichText::new(text).size(10.5).color(fg));
         });
@@ -1918,9 +2033,8 @@ fn detail_pill(ui: &mut Ui, text: &str, bg: Color32, fg: Color32) {
 fn section_title(ui: &mut Ui, text: &str, p: &Palette) {
     ui.label(
         RichText::new(text)
-            .size(12.0)
-            .strong()
-            .color(p.text_secondary),
+            .size(11.5)
+            .color(p.text_tertiary),
     );
     ui.add_space(2.0);
 }
@@ -1933,6 +2047,7 @@ fn render_login_card(
     actions: &mut Vec<DetailAction>,
 ) {
     card_frame(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 10.0;
         section_title(ui, crate::i18n::tr("登录信息"), p);
 
@@ -2126,6 +2241,7 @@ fn render_totp_card(
     actions: &mut Vec<DetailAction>,
 ) {
     card_frame(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 8.0;
         ui.horizontal(|ui| {
             let (badge, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
@@ -2379,31 +2495,29 @@ fn render_totp_card(
 
 fn render_add_totp_card(ui: &mut Ui, item_id: Uuid, p: &Palette, actions: &mut Vec<DetailAction>) {
     card_frame(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            let (badge, _) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());
+            ui.spacing_mut().item_spacing.x = 12.0;
+            let (badge, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
             paint_badge(ui.painter(), badge, Icon::Clock, p.purple);
             let text_w = (ui.available_width() - 140.0).max(160.0);
-            ui.allocate_ui_with_layout(
-                Vec2::new(text_w, 0.0),
-                Layout::top_down(Align::LEFT),
-                |ui| {
-                    ui.set_max_width(text_w);
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(
-                        RichText::new(crate::i18n::tr("添加双重验证（TOTP）"))
-                            .size(13.5)
-                            .strong()
-                            .color(p.text),
-                    );
-                    ui.label(
-                        RichText::new(crate::i18n::tr(
-                            "扫描网站提供的二维码，保存恢复码，并每 30/60 秒自动生成 6 位验证码。",
-                        ))
-                        .size(12.0)
-                        .color(p.text_secondary),
-                    );
-                },
-            );
+            ui.vertical(|ui| {
+                ui.set_max_width(text_w);
+                ui.spacing_mut().item_spacing.y = 3.0;
+                ui.label(
+                    RichText::new(crate::i18n::tr("添加双重验证（TOTP）"))
+                        .size(13.5)
+                        .strong()
+                        .color(p.text),
+                );
+                ui.label(
+                    RichText::new(crate::i18n::tr(
+                        "扫描网站提供的二维码，保存恢复码，并每 30/60 秒自动生成 6 位验证码。",
+                    ))
+                    .size(12.0)
+                    .color(p.text_secondary),
+                );
+            });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if button(ui, crate::i18n::tr("扫描二维码"), p, ButtonKind::Soft).clicked() {
                     actions.push(DetailAction::EditTotp(item_id));
@@ -2420,6 +2534,7 @@ fn render_passkey_card(
     actions: &mut Vec<DetailAction>,
 ) {
     card_frame(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 8.0;
         section_title(ui, crate::i18n::tr("通行密钥详情"), p);
         key_value(ui, crate::i18n::tr("网站标识"), &passkey.rp_id, p);

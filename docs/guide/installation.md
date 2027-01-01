@@ -159,9 +159,9 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\install-credential-pr
 
 | 平台 | 默认保险库路径 |
 | --- | --- |
-| Windows | `%APPDATA%\Keyseal\vault.keyseal` |
-| macOS | `~/Library/Application Support/Keyseal/vault.keyseal` |
-| Linux | `$XDG_DATA_HOME/keyseal/vault.keyseal`，未设置时为 `~/.local/share/keyseal/vault.keyseal` |
+| Windows | `%USERPROFILE%\Documents\Keyseal\vault.keyseal` |
+| macOS | `~/Documents/Keyseal/vault.keyseal` |
+| Linux | `~/Documents/Keyseal/vault.keyseal` |
 
 同一目录下还会保存 `config.json`，其中只包含界面主题与上次打开的保险库路径，不包含密码、密钥或 TOTP 密钥。
 
@@ -209,9 +209,9 @@ macOS 更新 native host 后需要重新运行安装脚本；Windows 也建议�
    ```
 5. 在浏览器扩展管理页移除 Keyseal 扩展。
 6. 删除可执行文件；如确认不再需要数据，再手动删除保险库目录（**不可恢复**，请先备份）：
-   - Windows：`%APPDATA%\Keyseal\`
-   - macOS：`~/Library/Application Support/Keyseal/`
-   - Linux：`$XDG_DATA_HOME/keyseal/` 或 `~/.local/share/keyseal/`
+   - Windows：`%USERPROFILE%\Documents\Keyseal\`
+   - macOS：`~/Documents/Keyseal/`
+   - Linux：`~/Documents/Keyseal/`
 
 卸载脚本不会删除保险库或浏览器扩展。
 

@@ -52,9 +52,9 @@ Keyseal 不包含云同步。所有数据只保存在本机；需要迁移时，
 
 | 平台 | 默认路径 |
 | --- | --- |
-| Windows | `%APPDATA%\Keyseal\vault.keyseal` |
-| macOS | `~/Library/Application Support/Keyseal/vault.keyseal` |
-| Linux | `$XDG_DATA_HOME/keyseal/vault.keyseal` 或 `~/.local/share/keyseal/vault.keyseal` |
+| Windows | `%USERPROFILE%\Documents\Keyseal\vault.keyseal` |
+| macOS | `~/Documents/Keyseal/vault.keyseal` |
+| Linux | `~/Documents/Keyseal/vault.keyseal` |
 
 也可以复制整个 Keyseal 数据目录，但注意不要误复制临时文件或 `.passkey.json` 明文导出。
 

@@ -9,7 +9,14 @@ use eframe::egui::{
 use keyseal_core::storage;
 use serde::{Deserialize, Serialize};
 
-const NOTO_SANS_SC: &[u8] = include_bytes!("../../../assets/fonts/NotoSansSC-Regular.otf");
+// Bundled faces: Geist (Latin UI), LXGW WenKai (Chinese) and JetBrains Mono (code).
+// Licences: SIL Open Font License 1.1 (see assets/fonts/OFL-*.txt).
+const GEIST_MEDIUM: &[u8] = include_bytes!("../../../assets/fonts/Geist-Medium.ttf");
+const GEIST_BOLD: &[u8] = include_bytes!("../../../assets/fonts/Geist-Bold.ttf");
+const JETBRAINS_MONO: &[u8] = include_bytes!("../../../assets/fonts/JetBrainsMono-Medium.ttf");
+const LXGW_WENKAI: &[u8] = include_bytes!("../../../assets/fonts/LXGWWenKai-Medium.ttf");
+
+pub const FONT_DISPLAY: &str = "keyseal-display";
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
@@ -134,64 +141,64 @@ impl Palette {
         if dark {
             Self {
                 dark: true,
-                bg: rgb(22, 22, 24),
-                sidebar: rgb(28, 28, 31),
-                list_bg: rgb(25, 25, 27),
-                card: rgb(36, 36, 40),
-                card_alt: rgb(44, 44, 49),
-                input_bg: rgb(36, 36, 40),
-                border: rgb(54, 54, 60),
-                separator: rgb(44, 44, 49),
-                text: rgb(245, 245, 247),
-                text_secondary: rgb(166, 166, 172),
-                text_tertiary: rgb(112, 112, 119),
-                accent: rgb(10, 132, 255),
-                accent_hover: rgb(64, 156, 255),
-                accent_soft: rgba(10, 132, 255, 36),
-                on_accent: Color32::WHITE,
-                danger: rgb(255, 69, 58),
-                danger_hover: rgb(255, 95, 86),
-                danger_soft: rgba(255, 69, 58, 36),
-                success: rgb(50, 215, 75),
-                success_soft: rgba(50, 215, 75, 30),
-                warning: rgb(255, 159, 10),
-                purple: rgb(167, 139, 250),
-                purple_soft: rgba(167, 139, 250, 36),
-                hover: Color32::from_rgba_unmultiplied(255, 255, 255, 16),
-                selected: rgba(10, 132, 255, 46),
-                overlay: Color32::from_rgba_unmultiplied(0, 0, 0, 140),
-                shadow: Color32::from_rgba_unmultiplied(0, 0, 0, 90),
+                bg: rgb(9, 13, 24),
+                sidebar: rgb(11, 16, 29),
+                list_bg: rgb(12, 18, 32),
+                card: rgb(18, 25, 42),
+                card_alt: rgb(24, 33, 54),
+                input_bg: rgb(14, 21, 36),
+                border: rgb(35, 47, 74),
+                separator: rgb(25, 35, 56),
+                text: rgb(243, 245, 250),
+                text_secondary: rgb(164, 175, 199),
+                text_tertiary: rgb(104, 116, 143),
+                accent: rgb(120, 148, 255),
+                accent_hover: rgb(146, 170, 255),
+                accent_soft: rgba(120, 148, 255, 34),
+                on_accent: rgb(9, 13, 26),
+                danger: rgb(255, 107, 118),
+                danger_hover: rgb(255, 132, 141),
+                danger_soft: rgba(255, 107, 118, 34),
+                success: rgb(88, 214, 166),
+                success_soft: rgba(88, 214, 166, 28),
+                warning: rgb(233, 184, 104),
+                purple: rgb(172, 148, 255),
+                purple_soft: rgba(172, 148, 255, 34),
+                hover: Color32::from_rgba_unmultiplied(255, 255, 255, 14),
+                selected: rgba(120, 148, 255, 40),
+                overlay: Color32::from_rgba_unmultiplied(3, 6, 14, 176),
+                shadow: Color32::from_rgba_unmultiplied(0, 0, 0, 130),
             }
         } else {
             Self {
                 dark: false,
-                bg: rgb(255, 255, 255),
-                sidebar: rgb(242, 242, 247),
-                list_bg: rgb(250, 250, 252),
-                card: rgb(245, 245, 248),
-                card_alt: rgb(238, 238, 243),
-                input_bg: rgb(242, 242, 247),
-                border: rgb(224, 224, 230),
-                separator: rgb(232, 232, 237),
-                text: rgb(28, 28, 30),
-                text_secondary: rgb(104, 104, 112),
-                text_tertiary: rgb(158, 158, 166),
-                accent: rgb(0, 122, 255),
-                accent_hover: rgb(0, 106, 224),
-                accent_soft: rgba(0, 122, 255, 26),
+                bg: rgb(248, 247, 243),
+                sidebar: rgb(241, 239, 232),
+                list_bg: rgb(245, 243, 238),
+                card: rgb(255, 255, 255),
+                card_alt: rgb(241, 239, 233),
+                input_bg: rgb(243, 241, 236),
+                border: rgb(224, 219, 209),
+                separator: rgb(232, 228, 220),
+                text: rgb(24, 27, 38),
+                text_secondary: rgb(91, 99, 119),
+                text_tertiary: rgb(148, 155, 173),
+                accent: rgb(56, 96, 214),
+                accent_hover: rgb(43, 80, 190),
+                accent_soft: rgba(56, 96, 214, 22),
                 on_accent: Color32::WHITE,
-                danger: rgb(225, 57, 63),
-                danger_hover: rgb(200, 42, 48),
-                danger_soft: rgba(225, 57, 63, 24),
-                success: rgb(28, 150, 86),
-                success_soft: rgba(28, 150, 86, 22),
-                warning: rgb(200, 118, 10),
-                purple: rgb(112, 84, 232),
-                purple_soft: rgba(112, 84, 232, 24),
-                hover: Color32::from_rgba_unmultiplied(0, 0, 0, 10),
-                selected: rgba(0, 122, 255, 30),
-                overlay: Color32::from_rgba_unmultiplied(0, 0, 0, 70),
-                shadow: Color32::from_rgba_unmultiplied(0, 0, 0, 22),
+                danger: rgb(214, 72, 82),
+                danger_hover: rgb(189, 55, 65),
+                danger_soft: rgba(214, 72, 82, 24),
+                success: rgb(30, 154, 106),
+                success_soft: rgba(30, 154, 106, 22),
+                warning: rgb(184, 120, 20),
+                purple: rgb(108, 88, 222),
+                purple_soft: rgba(108, 88, 222, 24),
+                hover: Color32::from_rgba_unmultiplied(20, 26, 46, 10),
+                selected: rgba(56, 96, 214, 28),
+                overlay: Color32::from_rgba_unmultiplied(18, 22, 34, 74),
+                shadow: Color32::from_rgba_unmultiplied(22, 30, 52, 26),
             }
         }
     }
@@ -215,26 +222,56 @@ pub fn install(ctx: &Context, prefs: &AppPrefs) {
         style.spacing.interact_size.y = 32.0;
         style.spacing.scroll.bar_width = 6.0;
         style.spacing.scroll.floating = false;
-        style.visuals.window_corner_radius = CornerRadius::same(16);
-        style.visuals.menu_corner_radius = CornerRadius::same(10);
+        style.visuals.window_corner_radius = CornerRadius::same(18);
+        style.visuals.menu_corner_radius = CornerRadius::same(12);
+        style.text_styles.insert(
+            egui::TextStyle::Small,
+            egui::FontId::proportional(11.5),
+        );
+        style
+            .text_styles
+            .insert(egui::TextStyle::Body, egui::FontId::proportional(13.8));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Button, egui::FontId::proportional(13.5));
+        style.text_styles.insert(
+            egui::TextStyle::Monospace,
+            egui::FontId::monospace(13.0),
+        );
     });
     apply_theme(ctx, prefs.theme);
 }
 
 fn install_fonts(ctx: &Context) {
     let mut fonts = FontDefinitions::default();
-    let name = "noto-sans-sc".to_owned();
-    fonts
-        .font_data
-        .insert(name.clone(), Arc::new(FontData::from_static(NOTO_SANS_SC)));
-    // Noto Sans SC first keeps Chinese and Latin text visually consistent;
-    // egui's bundled fonts remain as fallbacks for symbols and emoji.
-    if let Some(family) = fonts.families.get_mut(&FontFamily::Proportional) {
-        family.insert(0, name.clone());
+    let mut register = |name: &str, bytes: &'static [u8]| {
+        fonts
+            .font_data
+            .insert(name.to_owned(), Arc::new(FontData::from_static(bytes)));
+        name.to_owned()
+    };
+    let body = register("keyseal-body", GEIST_MEDIUM);
+    let display = register("keyseal-display", GEIST_BOLD);
+    let mono = register("keyseal-mono", JETBRAINS_MONO);
+    let cjk = register("keyseal-cjk", LXGW_WENKAI);
+
+    let families = &mut fonts.families;
+    let prop = families.entry(FontFamily::Proportional).or_default();
+    let mut stack = vec![body, cjk.clone()];
+    stack.append(prop);
+    *prop = stack;
+
+    let mono_family = families.entry(FontFamily::Monospace).or_default();
+    let mut stack = vec![mono, cjk.clone()];
+    stack.append(mono_family);
+    *mono_family = stack;
+
+    // Display stack: Geist Bold + LXGW WenKai, then egui's built-in fallbacks.
+    let mut display_stack = vec![display, cjk];
+    if let Some(prop) = families.get(&FontFamily::Proportional) {
+        display_stack.extend(prop.iter().skip(2).cloned());
     }
-    if let Some(family) = fonts.families.get_mut(&FontFamily::Monospace) {
-        family.push(name);
-    }
+    families.insert(FontFamily::Name(FONT_DISPLAY.into()), display_stack);
     ctx.set_fonts(fonts);
 }
 
@@ -286,55 +323,125 @@ pub fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(r, g, b, a)
 }
 
-/// App icon generated at runtime: a blue rounded square with a white key.
+/// App icon generated at runtime: a midnight-blue squircle with a golden wax
+/// seal and a dark keyhole. Mirrors `docs/public/logo.svg`.
 pub fn app_icon() -> egui::IconData {
     const SIZE: u32 = 64;
+    const SAMPLES: u32 = 3;
     let mut rgba = vec![0u8; (SIZE * SIZE * 4) as usize];
-    let color_at = |x: f32, y: f32| -> Color32 {
-        let half = (SIZE as f32) * 0.5;
-        let corner = 15.0;
-        // Rounded-rectangle signed distance.
-        let qx = (x - half).abs() - (half - corner);
-        let qy = (y - half).abs() - (half - corner);
-        let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt();
-        let sd = outside + qx.max(qy).min(0.0) - corner;
-        if sd > 0.5 {
-            return Color32::TRANSPARENT;
-        }
-        let t = (x + y) / (2.0 * SIZE as f32);
-        let blue = Color32::from_rgb(
-            (48.0 + 20.0 * t) as u8,
-            (130.0 + 28.0 * t) as u8,
-            (255.0 - 20.0 * t) as u8,
+
+    let color_at = |x: f32, y: f32| -> [f32; 3] {
+        let diag = ((x + y) / 128.0).clamp(0.0, 1.0);
+        let mut c = gradient_rgb(
+            diag,
+            &[
+                (0.0, [14.0, 44.0, 87.0]),
+                (0.52, [10.0, 30.0, 60.0]),
+                (1.0, [5.0, 15.0, 33.0]),
+            ],
         );
-        // Key: ring at (25, 25), diagonal shaft to (49, 49), two teeth.
-        let ring_dist = ((x - 25.0).powi(2) + (y - 25.0).powi(2)).sqrt();
-        let on_ring = (ring_dist - 7.2).abs() < 2.5;
-        let (ax, ay) = (25.0, 25.0);
-        let (bx, by) = (49.0, 49.0);
-        let vx = bx - ax;
-        let vy = by - ay;
-        let proj = (((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy)).clamp(0.0, 1.0);
-        let px = ax + vx * proj;
-        let py = ay + vy * proj;
-        let shaft_dist = ((x - px).powi(2) + (y - py).powi(2)).sqrt();
-        let on_shaft = proj > 0.45 && shaft_dist < 2.7;
-        let on_tooth1 = ((x - 36.0).powi(2) + (y - 47.0).powi(2)).sqrt() < 2.7;
-        let on_tooth2 = ((x - 44.0).powi(2) + (y - 39.0).powi(2)).sqrt() < 2.7;
-        if on_ring || on_shaft || on_tooth1 || on_tooth2 {
-            Color32::WHITE
-        } else {
-            blue
+
+        // Top-left cool glow.
+        let gx = (x / 64.0 - 0.2) / 0.9;
+        let gy = (y / 64.0 - 0.12) / 0.9;
+        let (glow_rgb, glow_a) = gradient_rgba(
+            (gx * gx + gy * gy).sqrt(),
+            &[
+                (0.0, [63.0, 140.0, 255.0, 0.58]),
+                (0.55, [43.0, 106.0, 208.0, 0.12]),
+                (1.0, [10.0, 30.0, 60.0, 0.0]),
+            ],
+        );
+        over(&mut c, glow_rgb, glow_a);
+
+        // Bottom-right warm bounce from the seal.
+        let wx = (x / 64.0 - 0.84) / 0.7;
+        let wy = (y / 64.0 - 0.96) / 0.7;
+        let (warm_rgb, warm_a) = gradient_rgba(
+            (wx * wx + wy * wy).sqrt(),
+            &[
+                (0.0, [255.0, 180.0, 77.0, 0.22]),
+                (1.0, [255.0, 180.0, 77.0, 0.0]),
+            ],
+        );
+        over(&mut c, warm_rgb, warm_a);
+
+        // Subtle inner rim highlight.
+        let edge_sd = sd_round_rect(x, y, 32.0, 32.0, 31.25, 31.25, 14.25);
+        let edge_cov = (0.75 - edge_sd.abs()).clamp(0.0, 1.0);
+        let edge_a = gradient_scalar(diag, &[(0.0, 0.30), (0.5, 0.04), (1.0, 0.14)]) * edge_cov;
+        over(&mut c, [1.0, 1.0, 1.0], edge_a);
+
+        // Seal shadow.
+        let shadow_sd = ((x - 32.0).powi(2) + (y - 33.1).powi(2)).sqrt() - 19.0;
+        over(&mut c, [5.0 / 255.0, 16.0 / 255.0, 31.0 / 255.0], 0.45 * coverage(shadow_sd));
+
+        // Golden seal disc.
+        let gold_sd = ((x - 32.0).powi(2) + (y - 32.0).powi(2)).sqrt() - 19.0;
+        let gold_cov = coverage(gold_sd);
+        if gold_cov > 0.0 {
+            let vx = 44.8;
+            let vy = 57.6;
+            let gt = (((x - 9.6) * vx + (y - 3.84) * vy) / (vx * vx + vy * vy)).clamp(0.0, 1.0);
+            let gold = gradient_rgb(
+                gt,
+                &[
+                    (0.0, [255.0, 241.0, 196.0]),
+                    (0.38, [247.0, 201.0, 110.0]),
+                    (0.72, [217.0, 146.0, 60.0]),
+                    (1.0, [169.0, 97.0, 36.0]),
+                ],
+            );
+            over(&mut c, gold, gold_cov);
         }
+
+        let r = ((x - 32.0).powi(2) + (y - 32.0).powi(2)).sqrt();
+        over(
+            &mut c,
+            [255.0 / 255.0, 244.0 / 255.0, 208.0 / 255.0],
+            0.5 * (0.35 - (r - 18.6).abs()).clamp(0.0, 1.0),
+        );
+        over(
+            &mut c,
+            [154.0 / 255.0, 99.0 / 255.0, 36.0 / 255.0],
+            0.55 * (0.55 - (r - 15.6).abs()).clamp(0.0, 1.0),
+        );
+
+        // Specular arc along the upper-left rim.
+        over(&mut c, [1.0, 248.0 / 255.0, 220.0 / 255.0], 0.7 * specular_arc(x, y));
+
+        // Keyhole with a debossed light edge on the lower-right.
+        over(&mut c, [1.0, 240.0 / 255.0, 190.0 / 255.0], 0.5 * coverage(keyhole_sd(x - 0.35, y - 0.95)));
+        over(&mut c, [10.0 / 255.0, 27.0 / 255.0, 53.0 / 255.0], coverage(keyhole_sd(x, y)));
+        c
     };
+
+    let samples = (SAMPLES * SAMPLES) as f32;
     for y in 0..SIZE {
         for x in 0..SIZE {
-            let c = color_at(x as f32 + 0.5, y as f32 + 0.5);
+            let mut acc = [0.0f32; 4];
+            for sy in 0..SAMPLES {
+                for sx in 0..SAMPLES {
+                    let px = x as f32 + (sx as f32 + 0.5) / SAMPLES as f32;
+                    let py = y as f32 + (sy as f32 + 0.5) / SAMPLES as f32;
+                    let a = coverage(sd_round_rect(px, py, 32.0, 32.0, 32.0, 32.0, 15.0));
+                    if a <= 0.0 {
+                        continue;
+                    }
+                    let c = color_at(px, py);
+                    acc[0] += c[0] * a;
+                    acc[1] += c[1] * a;
+                    acc[2] += c[2] * a;
+                    acc[3] += a;
+                }
+            }
             let i = ((y * SIZE + x) * 4) as usize;
-            rgba[i] = c.r();
-            rgba[i + 1] = c.g();
-            rgba[i + 2] = c.b();
-            rgba[i + 3] = c.a();
+            if acc[3] > 0.0 {
+                rgba[i] = (acc[0] / acc[3] * 255.0).round().clamp(0.0, 255.0) as u8;
+                rgba[i + 1] = (acc[1] / acc[3] * 255.0).round().clamp(0.0, 255.0) as u8;
+                rgba[i + 2] = (acc[2] / acc[3] * 255.0).round().clamp(0.0, 255.0) as u8;
+                rgba[i + 3] = (acc[3] / samples * 255.0).round().clamp(0.0, 255.0) as u8;
+            }
         }
     }
     egui::IconData {
@@ -343,3 +450,107 @@ pub fn app_icon() -> egui::IconData {
         height: SIZE,
     }
 }
+
+fn coverage(sd: f32) -> f32 {
+    (0.5 - sd).clamp(0.0, 1.0)
+}
+
+fn over(dst: &mut [f32; 3], src: [f32; 3], alpha: f32) {
+    let a = alpha.clamp(0.0, 1.0);
+    for i in 0..3 {
+        dst[i] = src[i] * a + dst[i] * (1.0 - a);
+    }
+}
+
+fn gradient_scalar(t: f32, stops: &[(f32, f32)]) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    for pair in stops.windows(2) {
+        let (t0, v0) = pair[0];
+        let (t1, v1) = pair[1];
+        if t <= t1 {
+            let f = ((t - t0) / (t1 - t0)).clamp(0.0, 1.0);
+            return v0 + (v1 - v0) * f;
+        }
+    }
+    stops.last().map_or(0.0, |(_, v)| *v)
+}
+
+fn gradient_rgb(t: f32, stops: &[(f32, [f32; 3])]) -> [f32; 3] {
+    let t = t.clamp(0.0, 1.0);
+    for pair in stops.windows(2) {
+        let (t0, c0) = pair[0];
+        let (t1, c1) = pair[1];
+        if t <= t1 {
+            let f = ((t - t0) / (t1 - t0)).clamp(0.0, 1.0);
+            return [
+                (c0[0] + (c1[0] - c0[0]) * f) / 255.0,
+                (c0[1] + (c1[1] - c0[1]) * f) / 255.0,
+                (c0[2] + (c1[2] - c0[2]) * f) / 255.0,
+            ];
+        }
+    }
+    let c = stops.last().map_or([0.0; 3], |(_, c)| *c);
+    [c[0] / 255.0, c[1] / 255.0, c[2] / 255.0]
+}
+
+fn gradient_rgba(t: f32, stops: &[(f32, [f32; 4])]) -> ([f32; 3], f32) {
+    let t = t.clamp(0.0, 1.0);
+    for pair in stops.windows(2) {
+        let (t0, c0) = pair[0];
+        let (t1, c1) = pair[1];
+        if t <= t1 {
+            let f = ((t - t0) / (t1 - t0)).clamp(0.0, 1.0);
+            let mix = |a: f32, b: f32| a + (b - a) * f;
+            return (
+                [
+                    mix(c0[0], c1[0]) / 255.0,
+                    mix(c0[1], c1[1]) / 255.0,
+                    mix(c0[2], c1[2]) / 255.0,
+                ],
+                mix(c0[3], c1[3]),
+            );
+        }
+    }
+    let last = stops.last().copied().unwrap_or((1.0, [0.0; 4]));
+    (
+        [last.1[0] / 255.0, last.1[1] / 255.0, last.1[2] / 255.0],
+        last.1[3],
+    )
+}
+
+fn sd_round_rect(x: f32, y: f32, cx: f32, cy: f32, hw: f32, hh: f32, r: f32) -> f32 {
+    let dx = (x - cx).abs() - (hw - r);
+    let dy = (y - cy).abs() - (hh - r);
+    dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) - r
+}
+
+fn keyhole_sd(x: f32, y: f32) -> f32 {
+    let head = ((x - 32.0).powi(2) + (y - 26.2).powi(2)).sqrt() - 5.9;
+    let taper_t = ((y - 31.2) / 11.2).clamp(0.0, 1.0);
+    let half_w = 3.5 + 0.9 * taper_t;
+    let taper = ((x - 32.0).abs() - half_w).max((y - 36.8).abs() - 5.6);
+    let base = sd_round_rect(x, y, 32.0, 42.4, 4.4, 1.4, 1.4);
+    head.min(taper).min(base)
+}
+
+fn specular_arc(x: f32, y: f32) -> f32 {
+    let dx = x - 32.0;
+    let dy = y - 32.0;
+    let a0 = 199.2_f32.to_radians();
+    let a1 = 257.1_f32.to_radians();
+    let mut ang = dy.atan2(dx);
+    if ang < 0.0 {
+        ang += std::f32::consts::TAU;
+    }
+    let dist = if (a0..=a1).contains(&ang) {
+        (dx.hypot(dy) - 17.2).abs()
+    } else {
+        let p0 = (32.0 + 17.2 * a0.cos(), 32.0 + 17.2 * a0.sin());
+        let p1 = (32.0 + 17.2 * a1.cos(), 32.0 + 17.2 * a1.sin());
+        ((x - p0.0).powi(2) + (y - p0.1).powi(2))
+            .sqrt()
+            .min(((x - p1.0).powi(2) + (y - p1.1).powi(2)).sqrt())
+    };
+    (0.675 - dist).clamp(0.0, 1.0)
+}
+

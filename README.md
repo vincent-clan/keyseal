@@ -124,7 +124,7 @@ Optional arguments: `--configuration debug` uses `target/debug/keyseal-native-ho
 > macOS notes:
 > - Supported browsers on macOS: **Google Chrome, Microsoft Edge, Chromium and Brave** (macOS arm64 end-to-end verified with Edge 159 and Brave 1.101; Chrome verified with Chrome for Testing 159 using the same manifest content; Chromium uses the same layout and was not browser-tested here). Windows keeps Chrome / Edge / Chromium support; Linux currently has no installer script.
 > - Run the installer in the system Terminal. macOS app-data protection may refuse to create a browser's top-level `~/Library/Application Support/<Browser>` directory from a terminal when the browser has never been launched. Launch each target browser once (open a window, then quit) so it creates its data directory; the installer then writes the manifest. Browsers that still cannot be written are skipped individually with a message — rerun the installer after first launching them.
-> - The installer only writes the native host binary and browser manifests; it never touches `~/Library/Application Support/Keyseal/vault.keyseal`.
+> - The installer only writes the native host binary and browser manifests; it never touches `~/Documents/Keyseal/vault.keyseal`.
 > - Load the extension from the target browser's extensions page (Chrome/Chromium: `chrome://extensions`, Edge: `edge://extensions`, Brave: `brave://extensions`) → enable Developer mode → "Load unpacked" → select the repository's `browser-extension` directory. Confirm the extension ID is `iomnddeakpgnkboildmogmldncidocfj`.
 > - Branded Chrome/Edge 137+ ignore the `--load-extension` command-line switch; for acceptance, use "Load unpacked" on the extensions page (automated end-to-end testing used Chrome for Testing 159, Edge 159 and Brave 1.101 with isolated profiles and the `--load-extension` / feature-flag override).
 
@@ -214,7 +214,7 @@ cargo build --release -p keyseal-desktop
 # or: cargo run --release -p keyseal-desktop
 ```
 
-First launch guides you through creating a master password. The vault is stored by default at `~/Library/Application Support/Keyseal/vault.keyseal` (mode `0600`). Browser autofill additionally requires running `packaging/macos/install-native-host.sh` above and loading the extension.
+First launch guides you through creating a master password. The vault is stored by default at `~/Documents/Keyseal/vault.keyseal` (mode `0600`). Browser autofill additionally requires running `packaging/macos/install-native-host.sh` above and loading the extension.
 
 Linux requires additional desktop development libraries (Debian/Ubuntu example):
 
@@ -230,9 +230,9 @@ macOS requires Xcode Command Line Tools (verified on macOS arm64 + Xcode with Ru
 
 | Platform | Default path |
 | --- | --- |
-| Windows | `%APPDATA%\Keyseal\vault.keyseal` |
-| macOS | `~/Library/Application Support/Keyseal/vault.keyseal` |
-| Linux | `$XDG_DATA_HOME/keyseal/vault.keyseal`, otherwise `~/.local/share/keyseal/vault.keyseal` |
+| Windows | `%USERPROFILE%\Documents\Keyseal\vault.keyseal` |
+| macOS | `~/Documents/Keyseal/vault.keyseal` |
+| Linux | `~/Documents/Keyseal/vault.keyseal` |
 
 - The `KEYSEAL_DATA_DIR` environment variable overrides the data directory (portable mode / isolated testing).
 - You can also click "Open another vault…" on the lock screen or "Change save location…" when creating a vault.
@@ -252,7 +252,7 @@ macOS requires Xcode Command Line Tools (verified on macOS arm64 + Xcode with Ru
 **macOS acceptance steps (verified on macOS arm64 for this delivery)**
 
 1. Desktop: `cargo build --release -p keyseal-desktop && ./target/release/keyseal` (or `cargo run --release -p keyseal-desktop`).
-   - On first launch enter a master password of at least 8 characters to create the vault; confirm `~/Library/Application Support/Keyseal/vault.keyseal` is created (mode `0600`).
+   - On first launch enter a master password of at least 8 characters to create the vault; confirm `~/Documents/Keyseal/vault.keyseal` is created (mode `0600`).
    - If no external login site is reachable, start the bundled local acceptance page: `python3 -m http.server 8123 --bind 127.0.0.1 --directory packaging/macos`, then open `http://localhost:8123/acceptance-test.html`.
    - Add a password entry (website `http://localhost:8123` or a real site), add TOTP (`otpauth://` link or QR image) and recovery codes, create a passkey (relying party ID `localhost` or a real domain), and try the password generator and theme switching.
    - Click "Copy password", confirm the clipboard is written, and after the configured 30 seconds confirm the clipboard is cleared.
@@ -315,7 +315,7 @@ keyseal/
 │   └── release-prerelease.yml            # Tag containing alpha/beta → GitHub Pre-release
 ├── assets/
 │   ├── demo/totp-demo.png                # Public test QR code (do not use for real accounts)
-│   └── fonts/NotoSansSC-Regular.otf + OFL.txt
+│   └── fonts/Geist-Medium.ttf + Geist-Bold.ttf + LXGWWenKai-Medium.ttf + JetBrainsMono-Medium.ttf + OFL-*.txt
 ├── crates/
 │   ├── keyseal-core/                     # UI-agnostic core library (reusable by mobile clients)
 │   │   ├── src/crypto.rs                 # Argon2id + XChaCha20-Poly1305 envelope
@@ -351,4 +351,4 @@ keyseal/
 - The browser extension has no third-party runtime dependencies; it only uses Chrome Manifest V3 APIs (`nativeMessaging`, `scripting`, `tabs`).
 - Argon2, XChaCha20-Poly1305, p256, rqrr, qrcode, url and other Rust ecosystem crates
 - The `windows` crate (Windows API / COM bindings)
-- Bundled font **Noto Sans SC**, SIL Open Font License 1.1; see `assets/fonts/OFL.txt`
+- Bundled fonts **Geist** (Latin UI), **LXGW WenKai** (Chinese) and **JetBrains Mono** (code), SIL Open Font License 1.1; see `assets/fonts/OFL-*.txt`

@@ -124,7 +124,7 @@ cargo build --release -p keyseal-native-host
 > macOS 注意事项：
 > - macOS 支持的浏览器：**Google Chrome、Microsoft Edge、Chromium、Brave**（macOS arm64 已用 Edge 159、Brave 1.101 端到端验证；Chrome 已用 Chrome for Testing 159 及相同 manifest 内容验证；Chromium 使用相同布局，本机未安装 Chromium 做浏览器实测）。Windows 保持 Chrome / Edge / Chromium 支持；Linux 目前尚未提供安装脚本。
 > - 请在系统「终端」中运行安装脚本。若某个浏览器从未启动过，macOS「应用数据保护」可能拒绝从终端创建它的顶层 `~/Library/Application Support/<浏览器>` 目录；请先启动一次该浏览器（打开窗口后退出），让浏览器自行创建数据目录，再运行安装脚本即可写入 manifest。仍无法写入的浏览器会被单独跳过并提示，首次启动后重新运行脚本即可补写。
-> - 安装脚本只写入 native host 二进制与各浏览器 manifest，不会修改 `~/Library/Application Support/Keyseal/vault.keyseal`。
+> - 安装脚本只写入 native host 二进制与各浏览器 manifest，不会修改 `~/Documents/Keyseal/vault.keyseal`。
 > - 扩展加载方式：打开目标浏览器的扩展管理页（Chrome / Chromium：`chrome://extensions`；Edge：`edge://extensions`；Brave：`brave://extensions`）→ 开启「开发者模式」→「加载已解压的扩展程序」→ 选择仓库的 `browser-extension` 目录。确认扩展 ID 为 `iomnddeakpgnkboildmogmldncidocfj`。
 > - Chrome / Edge 137+ 正式版已忽略命令行 `--load-extension`；验收请用扩展管理页手动「加载已解压的扩展程序」（自动化端到端测试使用 Chrome for Testing 159、Edge 159、Brave 1.101 的隔离 profile，通过 `--load-extension` 与覆盖开关完成）。
 
@@ -214,7 +214,7 @@ cargo build --release -p keyseal-desktop
 # 或：cargo run --release -p keyseal-desktop
 ```
 
-首次启动会引导创建主密码，保险库默认保存在 `~/Library/Application Support/Keyseal/vault.keyseal`（权限 `0600`）。浏览器自动填充另需运行上文 `packaging/macos/install-native-host.sh` 并加载扩展。
+首次启动会引导创建主密码，保险库默认保存在 `~/Documents/Keyseal/vault.keyseal`（权限 `0600`）。浏览器自动填充另需运行上文 `packaging/macos/install-native-host.sh` 并加载扩展。
 
 Linux 额外需要桌面开发库（以 Debian/Ubuntu 为例）：
 
@@ -230,9 +230,9 @@ macOS 需要 Xcode Command Line Tools（本次在 macOS arm64 + Xcode 环境用 
 
 | 平台 | 默认路径 |
 | --- | --- |
-| Windows | `%APPDATA%\Keyseal\vault.keyseal` |
-| macOS | `~/Library/Application Support/Keyseal/vault.keyseal` |
-| Linux | `$XDG_DATA_HOME/keyseal/vault.keyseal`，否则 `~/.local/share/keyseal/vault.keyseal` |
+| Windows | `%USERPROFILE%\Documents\Keyseal\vault.keyseal` |
+| macOS | `~/Documents/Keyseal/vault.keyseal` |
+| Linux | `~/Documents/Keyseal/vault.keyseal` |
 
 - 环境变量 `KEYSEAL_DATA_DIR` 覆盖数据目录（便携模式 / 验收隔离）。
 - 也可在解锁界面点击「打开其他保险库…」或创建时「更改保存位置…」。
@@ -252,7 +252,7 @@ macOS 需要 Xcode Command Line Tools（本次在 macOS arm64 + Xcode 环境用 
 **macOS 验收步骤（本次交付已在 macOS arm64 实测通过）**
 
 1. 桌面端：`cargo build --release -p keyseal-desktop && ./target/release/keyseal`（或 `cargo run --release -p keyseal-desktop`）。
-   - 首次启动输入至少 8 位主密码创建保险库，确认 `~/Library/Application Support/Keyseal/vault.keyseal` 生成（权限 `0600`）；
+   - 首次启动输入至少 8 位主密码创建保险库，确认 `~/Documents/Keyseal/vault.keyseal` 生成（权限 `0600`）；
    - 本机无外网登录站时，可先启动仓库自带的本地验收页：`python3 -m http.server 8123 --bind 127.0.0.1 --directory packaging/macos`，浏览器访问 `http://localhost:8123/acceptance-test.html`；
    - 新建密码条目（网站填 `http://localhost:8123`，或真实站点地址）、添加 TOTP（`otpauth://` 链接或二维码图片）与恢复码、新建 Passkey（网站标识填 `localhost`，或真实站点域名）、测试密码生成器与主题切换；
    - 点击「复制密码」确认剪贴板写入，等待设置中的 30 秒后确认剪贴板被清空；
@@ -315,7 +315,7 @@ keyseal/
 │   └── release-prerelease.yml            # 含 alpha/beta 的 tag → Pre-release
 ├── assets/
 │   ├── demo/totp-demo.png                # 公开测试二维码（勿用于真实账号）
-│   └── fonts/NotoSansSC-Regular.otf + OFL.txt
+│   └── fonts/Geist-Medium.ttf + Geist-Bold.ttf + LXGWWenKai-Medium.ttf + JetBrainsMono-Medium.ttf + OFL-*.txt
 ├── crates/
 │   ├── keyseal-core/                     # 与 UI 无关的核心库（可被移动端复用）
 │   │   ├── src/crypto.rs                 # Argon2id + XChaCha20-Poly1305 信封
@@ -351,4 +351,4 @@ keyseal/
 - 浏览器扩展无第三方运行时依赖，仅使用 Chrome Manifest V3 API（`nativeMessaging`、`scripting`、`tabs`）。
 - Argon2、XChaCha20-Poly1305、p256、rqrr、qrcode、url 等 Rust 生态实现
 - `windows` crate（Windows API / COM 绑定）
-- 内置字体 **Noto Sans SC**，SIL Open Font License 1.1，许可证见 `assets/fonts/OFL.txt`
+- 内置字体 **Geist**（拉丁界面）、**霞鹜文楷**（中文）与 **JetBrains Mono**（代码），SIL Open Font License 1.1，许可证见 `assets/fonts/OFL-*.txt`

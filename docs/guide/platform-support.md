@@ -36,7 +36,7 @@
     libwayland-dev libx11-dev libxcb1-dev libxrandr-dev libxi-dev \
     libxcursor-dev libgtk-3-dev libudev-dev
   ```
-- 数据目录：`$XDG_DATA_HOME/keyseal/vault.keyseal`，未设置时为 `~/.local/share/keyseal/vault.keyseal`；
+- 数据目录：`~/Documents/Keyseal/vault.keyseal`；
 - 尚未提供 Linux 浏览器 native host 安装脚本；如需手动安装，可参考 macOS 的 manifest 结构，将 manifest 放入 Chromium 用户 NativeMessagingHosts 目录，并确保 `keyseal-native-host` 可执行；
 - Windows Credential Provider 与 macOS/Windows 系统级 Passkey Provider 不适用或未实现。
 

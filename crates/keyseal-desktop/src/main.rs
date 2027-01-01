@@ -14,13 +14,23 @@ use eframe::egui;
 fn main() -> eframe::Result {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
 
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Keyseal")
+        .with_inner_size([1220.0, 780.0])
+        .with_min_inner_size([1040.0, 660.0])
+        .with_icon(Arc::new(theme::app_icon()));
+    if cfg!(target_os = "macos") {
+        // Keep the native NSWindow (rounded corners + traffic lights at the
+        // top-left) with a transparent, full-size content area.
+        viewport = viewport
+            .with_fullsize_content_view(true)
+            .with_titlebar_shown(false)
+            .with_title_shown(false);
+    } else {
+        viewport = viewport.with_decorations(false);
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Keyseal")
-            .with_decorations(false)
-            .with_inner_size([1220.0, 780.0])
-            .with_min_inner_size([1040.0, 660.0])
-            .with_icon(Arc::new(theme::app_icon())),
+        viewport,
         ..Default::default()
     };
 

@@ -64,7 +64,7 @@ docs/                     # VitePress 文档站
 - UI 框架：`eframe` / `egui`；
 - 主状态：`KeysealApp`（`src/app.rs`）管理偏好、保险库路径、`VaultSession`、筛选、搜索、选中项、弹窗、Toast、剪贴板计时与活动时间；
 - 弹窗：`src/modals.rs`（新建、编辑、TOTP、Passkey、安全笔记、密码生成器、设置、确认删除/导出）；
-- 主题与字体：`src/theme.rs`（深色/浅色调色板，内嵌 `Noto Sans SC` 字体）；
+- 主题与字体：`src/theme.rs`（深色/浅色调色板，内嵌 Geist / 霞鹜文楷 / JetBrains Mono 字体）；
 - 自绘控件与图标：`src/widgets.rs`；
 - 启动入口：`src/main.rs`，创建 `1220x780`（最小 `1040x660`）窗口，标题 `Keyseal`。
 
@@ -130,9 +130,9 @@ WebAuthn 流程：
 
 | 平台 | 数据目录 |
 | --- | --- |
-| Windows | `%APPDATA%\Keyseal` |
-| macOS | `~/Library/Application Support/Keyseal` |
-| Linux | `$XDG_DATA_HOME/keyseal` 或 `~/.local/share/keyseal` |
+| Windows | `%USERPROFILE%\Documents\Keyseal` |
+| macOS | `~/Documents/Keyseal` |
+| Linux | `~/Documents/Keyseal` |
 | 覆盖 | `KEYSEAL_DATA_DIR`（core / desktop）；`KEYSEAL_VAULT_PATH`（native host 直接指定文件） |
 
 ## 为移动端保留的扩展点

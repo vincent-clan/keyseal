@@ -55,6 +55,10 @@ pub fn button_full(
     button_with(ui, text, p, kind, Some(width), height)
 }
 
+pub fn display_font(size: f32) -> FontId {
+    FontId::new(size, egui::FontFamily::Name(crate::theme::FONT_DISPLAY.into()))
+}
+
 pub fn button_with(
     ui: &mut Ui,
     text: &str,
@@ -63,67 +67,66 @@ pub fn button_with(
     width: Option<f32>,
     height: f32,
 ) -> Response {
-    let (base, hover, active, stroke, text_color) = match kind {
-        ButtonKind::Primary => (
-            p.accent,
-            p.accent_hover,
-            p.accent_hover,
-            Stroke::NONE,
-            p.on_accent,
-        ),
-        ButtonKind::Secondary => (
-            p.card,
-            p.card_alt,
-            p.card_alt,
-            Stroke::new(1.0, p.border),
-            p.text,
-        ),
+    let (base, hover, stroke, text_color) = match kind {
+        ButtonKind::Primary => (p.accent, p.accent_hover, Stroke::NONE, p.on_accent),
+        ButtonKind::Secondary => (p.card, p.card_alt, Stroke::new(1.0, p.border), p.text),
         ButtonKind::Ghost => (
             Color32::TRANSPARENT,
-            p.hover,
             p.hover,
             Stroke::NONE,
             p.text_secondary,
         ),
         ButtonKind::Soft => (
             p.accent_soft,
-            p.accent_soft,
-            p.accent_soft,
+            mix(p.accent_soft, p.accent, 0.14),
             Stroke::NONE,
             p.accent,
         ),
-        ButtonKind::Danger => (
-            p.danger,
-            p.danger_hover,
-            p.danger_hover,
-            Stroke::NONE,
-            Color32::WHITE,
-        ),
+        ButtonKind::Danger => (p.danger, p.danger_hover, Stroke::NONE, Color32::WHITE),
     };
-    let width = width.unwrap_or(0.0);
-    let response = ui
-        .scope(|ui| {
-            let widgets = &mut ui.visuals_mut().widgets;
-            widgets.inactive.weak_bg_fill = base;
-            widgets.inactive.bg_fill = base;
-            widgets.inactive.bg_stroke = stroke;
-            widgets.inactive.fg_stroke = Stroke::new(1.0, text_color);
-            widgets.hovered.weak_bg_fill = hover;
-            widgets.hovered.bg_fill = hover;
-            widgets.hovered.bg_stroke = stroke;
-            widgets.hovered.fg_stroke = Stroke::new(1.0, text_color);
-            widgets.active.weak_bg_fill = active;
-            widgets.active.bg_fill = active;
-            widgets.active.bg_stroke = stroke;
-            widgets.active.fg_stroke = Stroke::new(1.0, text_color);
-            ui.add(
-                egui::Button::new(RichText::new(text).size(13.5).color(text_color))
-                    .min_size(Vec2::new(width, height))
-                    .corner_radius(9.0),
-            )
-        })
-        .inner;
-    response.on_hover_cursor(CursorIcon::PointingHand)
+    let font = FontId::proportional(13.5);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, text_color);
+    let desired_w = width.unwrap_or((galley.size().x + 30.0).max(64.0));
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(desired_w, height), Sense::click());
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    let hovered = ui
+        .ctx()
+        .animate_bool(response.id.with("hover"), response.hovered());
+    let mut fill = mix(base, hover, hovered);
+    if response.is_pointer_button_down_on() {
+        fill = mix(fill, Color32::BLACK, 0.1);
+    }
+    let painter = ui.painter();
+    let radius = CornerRadius::same((height * 0.28).clamp(8.0, 12.0).round() as u8);
+    if matches!(kind, ButtonKind::Primary | ButtonKind::Danger) && !p.dark {
+        painter.rect_filled(
+            rect.translate(Vec2::new(0.0, 2.0)).shrink(2.0),
+            radius,
+            Color32::from_rgba_unmultiplied(
+                fill.r(),
+                fill.g(),
+                fill.b(),
+                28,
+            ),
+        );
+    }
+    painter.rect_filled(rect, radius, fill);
+    if stroke.width > 0.0 {
+        painter.rect_stroke(rect, radius, stroke, StrokeKind::Inside);
+    }
+    if matches!(kind, ButtonKind::Primary | ButtonKind::Danger) {
+        painter.rect_stroke(
+            rect.shrink(0.5),
+            radius,
+            Stroke::new(1.0, Color32::from_white_alpha(26)),
+            StrokeKind::Inside,
+        );
+    }
+    let pos = rect.center() - galley.size() * 0.5;
+    painter.galley(pos, galley, text_color);
+    response
 }
 
 pub fn icon_button(ui: &mut Ui, icon: Icon, tooltip: &str, p: &Palette) -> Response {
@@ -180,8 +183,8 @@ pub fn text_field_width(
     let frame = Frame::new()
         .fill(p.input_bg)
         .stroke(Stroke::new(1.0, p.border))
-        .corner_radius(10.0)
-        .inner_margin(Margin::symmetric(12, 7));
+        .corner_radius(11.0)
+        .inner_margin(Margin::symmetric(12, 8));
     frame
         .show(ui, |ui| {
             ui.set_width((width - 24.0).max(24.0));
@@ -208,8 +211,8 @@ pub fn text_area(
     let frame = Frame::new()
         .fill(p.input_bg)
         .stroke(Stroke::new(1.0, p.border))
-        .corner_radius(10.0)
-        .inner_margin(Margin::symmetric(12, 8));
+        .corner_radius(11.0)
+        .inner_margin(Margin::symmetric(12, 9));
     frame
         .show(ui, |ui| {
             ui.set_width((width - 24.0).max(24.0));
@@ -230,13 +233,13 @@ pub fn search_field(ui: &mut Ui, value: &mut String, p: &Palette) -> Response {
     let frame = Frame::new()
         .fill(p.input_bg)
         .stroke(Stroke::new(1.0, p.border))
-        .corner_radius(10.0)
-        .inner_margin(Margin::symmetric(10, 6));
+        .corner_radius(11.0)
+        .inner_margin(Margin::symmetric(11, 8));
     frame
         .show(ui, |ui| {
-            ui.set_width((width - 20.0).max(24.0));
+            ui.set_width((width - 22.0).max(24.0));
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.spacing_mut().item_spacing.x = 7.0;
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
                 paint_icon(
                     ui.painter(),
@@ -279,19 +282,29 @@ pub fn card_frame(p: &Palette) -> Frame {
     Frame::new()
         .fill(p.card)
         .stroke(Stroke::new(1.0, p.border))
-        .corner_radius(14.0)
-        .inner_margin(Margin::same(16))
+        .corner_radius(16.0)
+        .inner_margin(Margin::same(18))
+        .shadow(egui::epaint::Shadow {
+            offset: [0, 4],
+            blur: 14,
+            spread: 0,
+            color: if p.dark {
+                Color32::from_rgba_unmultiplied(0, 0, 0, 48)
+            } else {
+                p.shadow
+            },
+        })
 }
 
 pub fn modal_frame(p: &Palette) -> Frame {
     Frame::new()
-        .fill(p.bg)
+        .fill(p.card)
         .stroke(Stroke::new(1.0, p.border))
-        .corner_radius(18.0)
-        .inner_margin(Margin::same(24))
+        .corner_radius(20.0)
+        .inner_margin(Margin::same(26))
         .shadow(egui::epaint::Shadow {
-            offset: [0, 10],
-            blur: 32,
+            offset: [0, 18],
+            blur: 48,
             spread: 0,
             color: p.shadow,
         })
@@ -348,15 +361,196 @@ pub fn section_label(ui: &mut Ui, text: &str, p: &Palette) {
 }
 
 pub fn paint_badge(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
-    painter.rect_filled(rect, CornerRadius::same((rect.width() * 0.28) as u8), color);
+    let radius = CornerRadius::same((rect.width() * 0.3).round() as u8);
+    painter.rect_filled(
+        rect,
+        radius,
+        Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 46),
+    );
+    painter.rect_stroke(
+        rect,
+        radius,
+        Stroke::new(
+            1.0,
+            Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 92),
+        ),
+        StrokeKind::Inside,
+    );
     paint_icon(
         painter,
         rect.center(),
-        rect.width() * 0.48,
+        rect.width() * 0.46,
         icon,
-        Color32::WHITE,
+        color,
         false,
     );
+}
+
+/// Radial glow painted as a vertex-colored triangle fan.
+pub fn paint_glow(painter: &Painter, center: Pos2, radius: f32, color: Color32, alpha: f32) {
+    if radius <= 0.0 || alpha <= 0.0 {
+        return;
+    }
+    let a = (255.0 * alpha.clamp(0.0, 1.0)).round() as u8;
+    let inner = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), a);
+    let outer = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0);
+    let mut mesh = egui::Mesh::default();
+    let segments = 48;
+    let center_idx = mesh.vertices.len() as u32;
+    mesh.colored_vertex(center, inner);
+    let start = mesh.vertices.len() as u32;
+    for i in 0..=segments {
+        let angle = TAU * (i as f32 / segments as f32);
+        mesh.colored_vertex(
+            center + Vec2::new(angle.cos(), angle.sin()) * radius,
+            outer,
+        );
+    }
+    for i in 0..segments {
+        mesh.add_triangle(center_idx, start + i, start + i + 1);
+    }
+    painter.add(Shape::mesh(mesh));
+}
+
+/// Paints the Keyseal brand mark: midnight squircle, golden seal, dark keyhole.
+pub fn paint_brand_mark(painter: &Painter, rect: Rect) {
+    let s = rect.width() / 64.0;
+    let p = |x: f32, y: f32| rect.min + Vec2::new(x * s, y * s);
+    let radius = CornerRadius::same((15.0 * s).round().clamp(1.0, 255.0) as u8);
+    painter.rect_filled(rect, radius, Color32::from_rgb(10, 25, 49));
+    if s >= 0.5 {
+        painter.rect_filled(
+            rect.shrink(s * 1.0),
+            CornerRadius::same((14.0 * s).round().clamp(0.0, 255.0) as u8),
+            Color32::from_rgba_unmultiplied(36, 68, 118, 96),
+        );
+    }
+    painter.rect_stroke(
+        rect.shrink(s * 0.75),
+        CornerRadius::same((14.25 * s).round().clamp(0.0, 255.0) as u8),
+        Stroke::new(
+            (1.5 * s).max(0.6),
+            Color32::from_rgba_unmultiplied(255, 255, 255, 40),
+        ),
+        StrokeKind::Inside,
+    );
+
+    painter.circle_filled(p(32.0, 33.1), 19.0 * s, Color32::from_rgba_unmultiplied(5, 16, 31, 115));
+
+    // Golden seal with a diagonal light-to-shadow gradient.
+    let light = [255.0, 241.0, 196.0];
+    let mid = [247.0, 201.0, 110.0];
+    let deep = [169.0, 97.0, 36.0];
+    let grad_color = |x: f32, y: f32| -> Color32 {
+        let t = (((x - 9.6) * 44.8 + (y - 3.84) * 57.6)
+            / (44.8 * 44.8 + 57.6 * 57.6))
+            .clamp(0.0, 1.0);
+        let c = if t < 0.45 {
+            let f = t / 0.45;
+            [
+                light[0] + (mid[0] - light[0]) * f,
+                light[1] + (mid[1] - light[1]) * f,
+                light[2] + (mid[2] - light[2]) * f,
+            ]
+        } else {
+            let f = (t - 0.45) / 0.55;
+            [
+                mid[0] + (deep[0] - mid[0]) * f,
+                mid[1] + (deep[1] - mid[1]) * f,
+                mid[2] + (deep[2] - mid[2]) * f,
+            ]
+        };
+        Color32::from_rgb(c[0] as u8, c[1] as u8, c[2] as u8)
+    };
+    let mut mesh = egui::Mesh::default();
+    let segments = 36;
+    let center_idx = mesh.vertices.len() as u32;
+    mesh.colored_vertex(p(32.0, 32.0), grad_color(32.0, 32.0));
+    let start = mesh.vertices.len() as u32;
+    for i in 0..=segments {
+        let angle = TAU * (i as f32 / segments as f32);
+        let x = 32.0 + 19.0 * angle.cos();
+        let y = 32.0 + 19.0 * angle.sin();
+        mesh.colored_vertex(p(x, y), grad_color(x, y));
+    }
+    for i in 0..segments {
+        mesh.add_triangle(center_idx, start + i, start + i + 1);
+    }
+    painter.add(Shape::mesh(mesh));
+
+    // Keyhole with a debossed lower-right highlight.
+    let keyhole_points = |dx: f32, dy: f32| -> Vec<Pos2> {
+        vec![
+            p(28.5 + dx, 31.2 + dy),
+            p(35.5 + dx, 31.2 + dy),
+            p(36.4 + dx, 42.6 + dy),
+            p(35.5 + dx, 43.8 + dy),
+            p(28.5 + dx, 43.8 + dy),
+            p(27.6 + dx, 42.6 + dy),
+        ]
+    };
+    paint_ring_stroke(
+        painter,
+        p(32.0, 32.0),
+        18.6 * s,
+        Stroke::new((0.7 * s).max(0.5), Color32::from_rgba_unmultiplied(255, 244, 208, 128)),
+    );
+    paint_ring_stroke(
+        painter,
+        p(32.0, 32.0),
+        15.6 * s,
+        Stroke::new((1.1 * s).max(0.6), Color32::from_rgba_unmultiplied(154, 99, 36, 140)),
+    );
+    if s < 0.55 {
+        // Small sizes: skip the fine rim details and keep the silhouette bold.
+        let dark = Color32::from_rgb(10, 27, 53);
+        painter.circle_filled(p(32.0, 26.2), 5.9 * s, dark);
+        painter.add(Shape::convex_polygon(
+            keyhole_points(0.0, 0.0),
+            dark,
+            Stroke::NONE,
+        ));
+        return;
+    }
+
+    // Specular arc along the upper-left rim.
+    let mut arc = Vec::new();
+    for i in 0..=12 {
+        let angle = (199.2 + (257.1 - 199.2) * (i as f32 / 12.0)).to_radians();
+        arc.push(p(32.0 + 17.2 * angle.cos(), 32.0 + 17.2 * angle.sin()));
+    }
+    painter.add(Shape::line(
+        arc,
+        Stroke::new(
+            (1.35 * s).max(0.6),
+            Color32::from_rgba_unmultiplied(255, 248, 220, 178),
+        ),
+    ));
+
+    let highlight = Color32::from_rgba_unmultiplied(255, 240, 190, 128);
+    painter.circle_filled(p(32.35, 27.15), 5.9 * s, highlight);
+    painter.add(Shape::convex_polygon(
+        keyhole_points(0.35, 0.95),
+        highlight,
+        Stroke::NONE,
+    ));
+    let dark = Color32::from_rgb(10, 27, 53);
+    painter.circle_filled(p(32.0, 26.2), 5.9 * s, dark);
+    painter.add(Shape::convex_polygon(
+        keyhole_points(0.0, 0.0),
+        dark,
+        Stroke::NONE,
+    ));
+}
+
+fn paint_ring_stroke(painter: &Painter, center: Pos2, radius: f32, stroke: Stroke) {
+    let segments = 48;
+    let mut pts = Vec::with_capacity(segments + 1);
+    for i in 0..=segments {
+        let angle = TAU * (i as f32 / segments as f32);
+        pts.push(center + Vec2::new(angle.cos(), angle.sin()) * radius);
+    }
+    painter.add(Shape::closed_line(pts, stroke));
 }
 
 pub fn paint_ring(
@@ -450,7 +644,12 @@ pub fn paint_text_right(
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let t = t.clamp(0.0, 1.0);
     let lerp = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round() as u8;
-    Color32::from_rgb(lerp(a.r(), b.r()), lerp(a.g(), b.g()), lerp(a.b(), b.b()))
+    Color32::from_rgba_unmultiplied(
+        lerp(a.r(), b.r()),
+        lerp(a.g(), b.g()),
+        lerp(a.b(), b.b()),
+        lerp(a.a(), b.a()),
+    )
 }
 
 pub fn paint_icon(
@@ -625,19 +824,27 @@ pub fn sidebar_row(
     p: &Palette,
 ) -> Response {
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 36.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 34.0), Sense::click());
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
     let painter = ui.painter();
     if selected {
-        painter.rect_filled(rect, CornerRadius::same(9), p.selected);
+        painter.rect_filled(rect, CornerRadius::same(10), p.selected);
+        painter.rect_filled(
+            Rect::from_min_size(
+                egui::pos2(rect.left() + 3.0, rect.center().y - 8.0),
+                Vec2::new(3.0, 16.0),
+            ),
+            CornerRadius::same(2),
+            p.accent,
+        );
     } else if response.hovered() {
-        painter.rect_filled(rect, CornerRadius::same(9), p.hover);
+        painter.rect_filled(rect, CornerRadius::same(10), p.hover);
     }
     let icon_color = if selected { p.accent } else { p.text_secondary };
     paint_icon(
         painter,
-        egui::pos2(rect.left() + 18.0, rect.center().y),
-        17.0,
+        egui::pos2(rect.left() + 24.0, rect.center().y),
+        16.0,
         icon,
         icon_color,
         false,
@@ -645,21 +852,21 @@ pub fn sidebar_row(
     let text_color = if selected { p.text } else { p.text_secondary };
     paint_text(
         painter,
-        egui::pos2(rect.left() + 38.0, rect.center().y - 9.0),
-        rect.width() - 76.0,
+        egui::pos2(rect.left() + 43.0, rect.center().y - 9.0),
+        rect.width() - 82.0,
         label,
-        FontId::proportional(14.0),
+        FontId::proportional(13.5),
         text_color,
     );
     if let Some(count) = count {
-        let font = FontId::proportional(12.0);
+        let font = FontId::proportional(11.5);
         paint_text_right(
             painter,
             egui::pos2(rect.right() - 12.0, rect.center().y - 8.0),
             36.0,
             &count.to_string(),
             font,
-            p.text_tertiary,
+            if selected { p.text_secondary } else { p.text_tertiary },
         );
     }
     response
@@ -672,18 +879,20 @@ pub fn list_row_shell(ui: &mut Ui, height: f32, selected: bool, p: &Palette) -> 
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
     let painter = ui.painter();
+    let row = rect.shrink2(Vec2::new(0.0, 3.0));
     if selected {
-        painter.rect_filled(
-            rect.shrink2(Vec2::new(6.0, 2.0)),
-            CornerRadius::same(12),
-            p.selected,
+        painter.rect_filled(row, CornerRadius::same(13), p.selected);
+        painter.rect_stroke(
+            row,
+            CornerRadius::same(13),
+            Stroke::new(
+                1.0,
+                Color32::from_rgba_unmultiplied(p.accent.r(), p.accent.g(), p.accent.b(), 70),
+            ),
+            StrokeKind::Inside,
         );
     } else if response.hovered() {
-        painter.rect_filled(
-            rect.shrink2(Vec2::new(6.0, 2.0)),
-            CornerRadius::same(12),
-            p.hover,
-        );
+        painter.rect_filled(row, CornerRadius::same(13), p.hover);
     }
     (rect, response)
 }
