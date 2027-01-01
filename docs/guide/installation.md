@@ -165,6 +165,16 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\install-credential-pr
 
 同一目录下还会保存 `config.json`，其中只包含界面主题与上次打开的保险库路径，不包含密码、密钥或 TOTP 密钥。
 
+### 保险库文件图标与双击打开
+
+桌面端启动时会为当前用户注册 `.keyseal` 文件类型（无需管理员权限），让保险库文件显示 Keyseal 图标并支持双击打开：
+
+- Windows：在 `HKCU\Software\Classes` 注册 `.keyseal` 与 `Keyseal.Vault`（图标缓存在 `%LOCALAPPDATA%\Keyseal\keyseal.ico`），并通知资源管理器刷新；
+- macOS：为当前保险库文件设置 Finder 自定义图标（`NSWorkspace`，图标保存在文件扩展属性中）；
+- Linux：写入 `~/.local/share/mime/packages/keyseal.xml`、hicolor 图标与 `keyseal.desktop`，并调用 `update-mime-database` / `update-desktop-database`。
+
+图标资源位于 `assets/icons/`（`keyseal.ico`、`keyseal-*.png`、`logo.svg`），并已编入桌面端二进制。
+
 ### 自定义保险库位置
 
 - 解锁界面点击「打开其他保险库…」，选择已有 `.keyseal` 文件；

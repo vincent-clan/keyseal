@@ -66,6 +66,7 @@ docs/                     # VitePress 文档站
 - 弹窗：`src/modals.rs`（新建、编辑、TOTP、Passkey、安全笔记、密码生成器、设置、确认删除/导出）；
 - 主题与字体：`src/theme.rs`（深色/浅色调色板，内嵌 Geist / 霞鹜文楷 / JetBrains Mono 字体）；
 - 自绘控件与图标：`src/widgets.rs`；
+- 文件关联：`src/file_assoc.rs`（启动时注册 `.keyseal` 文件图标与打开方式，命令行参数支持打开指定保险库）；
 - 启动入口：`src/main.rs`，创建 `1220x780`（最小 `1040x660`）窗口，标题 `Keyseal`。
 
 桌面端负责：

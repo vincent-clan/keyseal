@@ -152,14 +152,30 @@ pub struct KeysealApp {
 
 impl KeysealApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let prefs = AppPrefs::load();
+        let mut prefs = AppPrefs::load();
         crate::i18n::set_language(prefs.language);
         theme::install(&cc.egui_ctx, &prefs);
-        let vault_path = prefs
-            .last_vault_path
-            .clone()
-            .filter(|path| path.is_file())
-            .unwrap_or_else(storage::default_vault_path);
+        // Opening a `.keyseal` file from Explorer / Finder / a desktop entry
+        // passes the vault path as the first argument.
+        let cli_vault = std::env::args_os().skip(1).map(PathBuf::from).find(|path| {
+            path.is_file()
+                && path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .map_or(false, |ext| ext.eq_ignore_ascii_case("keyseal"))
+        });
+        let vault_path = if let Some(path) = cli_vault {
+            prefs.last_vault_path = Some(path.clone());
+            let _ = prefs.save();
+            path
+        } else {
+            prefs
+                .last_vault_path
+                .clone()
+                .filter(|path| path.is_file())
+                .unwrap_or_else(storage::default_vault_path)
+        };
+        crate::file_assoc::decorate_vault(&vault_path);
         let creating = !vault_path.is_file();
         Self {
             prefs,
@@ -373,6 +389,7 @@ impl KeysealApp {
 
     fn after_unlocked(&mut self, session: VaultSession, ctx: &Context, created: bool) {
         self.session = Some(session);
+        crate::file_assoc::decorate_vault(&self.vault_path);
         self.filter = Filter::All;
         self.search.clear();
         self.detail = DetailState::default();
@@ -482,6 +499,7 @@ impl KeysealApp {
     pub fn finish_import(&mut self, destination: PathBuf) {
         let default_path = storage::default_vault_path();
         self.vault_path = destination;
+        crate::file_assoc::decorate_vault(&self.vault_path);
         self.prefs.last_vault_path = if self.vault_path == default_path {
             None
         } else {
@@ -1024,8 +1042,7 @@ impl KeysealApp {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
-                        let (dot, _) =
-                            ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+                        let (dot, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
                         ui.painter().circle_filled(dot.center(), 3.5, p.success);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 1.0;
@@ -2031,11 +2048,7 @@ fn detail_pill(ui: &mut Ui, text: &str, bg: Color32, fg: Color32) {
 }
 
 fn section_title(ui: &mut Ui, text: &str, p: &Palette) {
-    ui.label(
-        RichText::new(text)
-            .size(11.5)
-            .color(p.text_tertiary),
-    );
+    ui.label(RichText::new(text).size(11.5).color(p.text_tertiary));
     ui.add_space(2.0);
 }
 

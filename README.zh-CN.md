@@ -315,7 +315,8 @@ keyseal/
 │   └── release-prerelease.yml            # 含 alpha/beta 的 tag → Pre-release
 ├── assets/
 │   ├── demo/totp-demo.png                # 公开测试二维码（勿用于真实账号）
-│   └── fonts/Geist-Medium.ttf + Geist-Bold.ttf + LXGWWenKai-Medium.ttf + JetBrainsMono-Medium.ttf + OFL-*.txt
+│   ├── fonts/Geist-Medium.ttf + Geist-Bold.ttf + LXGWWenKai-Medium.ttf + JetBrainsMono-Medium.ttf + OFL-*.txt
+│   └── icons/                            # 应用与 .keyseal 文件图标（ico / png / svg）
 ├── crates/
 │   ├── keyseal-core/                     # 与 UI 无关的核心库（可被移动端复用）
 │   │   ├── src/crypto.rs                 # Argon2id + XChaCha20-Poly1305 信封

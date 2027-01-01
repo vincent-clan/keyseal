@@ -315,7 +315,8 @@ keyseal/
 │   └── release-prerelease.yml            # Tag containing alpha/beta → GitHub Pre-release
 ├── assets/
 │   ├── demo/totp-demo.png                # Public test QR code (do not use for real accounts)
-│   └── fonts/Geist-Medium.ttf + Geist-Bold.ttf + LXGWWenKai-Medium.ttf + JetBrainsMono-Medium.ttf + OFL-*.txt
+│   ├── fonts/Geist-Medium.ttf + Geist-Bold.ttf + LXGWWenKai-Medium.ttf + JetBrainsMono-Medium.ttf + OFL-*.txt
+│   └── icons/                            # App and .keyseal file icons (ico / png / svg)
 ├── crates/
 │   ├── keyseal-core/                     # UI-agnostic core library (reusable by mobile clients)
 │   │   ├── src/crypto.rs                 # Argon2id + XChaCha20-Poly1305 envelope

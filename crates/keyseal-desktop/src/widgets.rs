@@ -56,7 +56,10 @@ pub fn button_full(
 }
 
 pub fn display_font(size: f32) -> FontId {
-    FontId::new(size, egui::FontFamily::Name(crate::theme::FONT_DISPLAY.into()))
+    FontId::new(
+        size,
+        egui::FontFamily::Name(crate::theme::FONT_DISPLAY.into()),
+    )
 }
 
 pub fn button_with(
@@ -104,12 +107,7 @@ pub fn button_with(
         painter.rect_filled(
             rect.translate(Vec2::new(0.0, 2.0)).shrink(2.0),
             radius,
-            Color32::from_rgba_unmultiplied(
-                fill.r(),
-                fill.g(),
-                fill.b(),
-                28,
-            ),
+            Color32::from_rgba_unmultiplied(fill.r(), fill.g(), fill.b(), 28),
         );
     }
     painter.rect_filled(rect, radius, fill);
@@ -401,10 +399,7 @@ pub fn paint_glow(painter: &Painter, center: Pos2, radius: f32, color: Color32, 
     let start = mesh.vertices.len() as u32;
     for i in 0..=segments {
         let angle = TAU * (i as f32 / segments as f32);
-        mesh.colored_vertex(
-            center + Vec2::new(angle.cos(), angle.sin()) * radius,
-            outer,
-        );
+        mesh.colored_vertex(center + Vec2::new(angle.cos(), angle.sin()) * radius, outer);
     }
     for i in 0..segments {
         mesh.add_triangle(center_idx, start + i, start + i + 1);
@@ -435,16 +430,19 @@ pub fn paint_brand_mark(painter: &Painter, rect: Rect) {
         StrokeKind::Inside,
     );
 
-    painter.circle_filled(p(32.0, 33.1), 19.0 * s, Color32::from_rgba_unmultiplied(5, 16, 31, 115));
+    painter.circle_filled(
+        p(32.0, 33.1),
+        19.0 * s,
+        Color32::from_rgba_unmultiplied(5, 16, 31, 115),
+    );
 
     // Golden seal with a diagonal light-to-shadow gradient.
     let light = [255.0, 241.0, 196.0];
     let mid = [247.0, 201.0, 110.0];
     let deep = [169.0, 97.0, 36.0];
     let grad_color = |x: f32, y: f32| -> Color32 {
-        let t = (((x - 9.6) * 44.8 + (y - 3.84) * 57.6)
-            / (44.8 * 44.8 + 57.6 * 57.6))
-            .clamp(0.0, 1.0);
+        let t =
+            (((x - 9.6) * 44.8 + (y - 3.84) * 57.6) / (44.8 * 44.8 + 57.6 * 57.6)).clamp(0.0, 1.0);
         let c = if t < 0.45 {
             let f = t / 0.45;
             [
@@ -493,13 +491,19 @@ pub fn paint_brand_mark(painter: &Painter, rect: Rect) {
         painter,
         p(32.0, 32.0),
         18.6 * s,
-        Stroke::new((0.7 * s).max(0.5), Color32::from_rgba_unmultiplied(255, 244, 208, 128)),
+        Stroke::new(
+            (0.7 * s).max(0.5),
+            Color32::from_rgba_unmultiplied(255, 244, 208, 128),
+        ),
     );
     paint_ring_stroke(
         painter,
         p(32.0, 32.0),
         15.6 * s,
-        Stroke::new((1.1 * s).max(0.6), Color32::from_rgba_unmultiplied(154, 99, 36, 140)),
+        Stroke::new(
+            (1.1 * s).max(0.6),
+            Color32::from_rgba_unmultiplied(154, 99, 36, 140),
+        ),
     );
     if s < 0.55 {
         // Small sizes: skip the fine rim details and keep the silhouette bold.
@@ -866,7 +870,11 @@ pub fn sidebar_row(
             36.0,
             &count.to_string(),
             font,
-            if selected { p.text_secondary } else { p.text_tertiary },
+            if selected {
+                p.text_secondary
+            } else {
+                p.text_tertiary
+            },
         );
     }
     response

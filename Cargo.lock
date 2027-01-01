@@ -2305,6 +2305,7 @@ dependencies = [
  "serde_json",
  "ureq",
  "uuid",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 

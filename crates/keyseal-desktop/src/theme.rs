@@ -224,20 +224,18 @@ pub fn install(ctx: &Context, prefs: &AppPrefs) {
         style.spacing.scroll.floating = false;
         style.visuals.window_corner_radius = CornerRadius::same(18);
         style.visuals.menu_corner_radius = CornerRadius::same(12);
-        style.text_styles.insert(
-            egui::TextStyle::Small,
-            egui::FontId::proportional(11.5),
-        );
+        style
+            .text_styles
+            .insert(egui::TextStyle::Small, egui::FontId::proportional(11.5));
         style
             .text_styles
             .insert(egui::TextStyle::Body, egui::FontId::proportional(13.8));
         style
             .text_styles
             .insert(egui::TextStyle::Button, egui::FontId::proportional(13.5));
-        style.text_styles.insert(
-            egui::TextStyle::Monospace,
-            egui::FontId::monospace(13.0),
-        );
+        style
+            .text_styles
+            .insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0));
     });
     apply_theme(ctx, prefs.theme);
 }
@@ -326,9 +324,11 @@ pub fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color32 {
 /// App icon generated at runtime: a midnight-blue squircle with a golden wax
 /// seal and a dark keyhole. Mirrors `docs/public/logo.svg`.
 pub fn app_icon() -> egui::IconData {
-    const SIZE: u32 = 64;
-    const SAMPLES: u32 = 3;
-    let mut rgba = vec![0u8; (SIZE * SIZE * 4) as usize];
+    render_icon(64, 3)
+}
+
+fn render_icon(size: u32, samples: u32) -> egui::IconData {
+    let mut rgba = vec![0u8; (size * size * 4) as usize];
 
     let color_at = |x: f32, y: f32| -> [f32; 3] {
         let diag = ((x + y) / 128.0).clamp(0.0, 1.0);
@@ -374,7 +374,11 @@ pub fn app_icon() -> egui::IconData {
 
         // Seal shadow.
         let shadow_sd = ((x - 32.0).powi(2) + (y - 33.1).powi(2)).sqrt() - 19.0;
-        over(&mut c, [5.0 / 255.0, 16.0 / 255.0, 31.0 / 255.0], 0.45 * coverage(shadow_sd));
+        over(
+            &mut c,
+            [5.0 / 255.0, 16.0 / 255.0, 31.0 / 255.0],
+            0.45 * coverage(shadow_sd),
+        );
 
         // Golden seal disc.
         let gold_sd = ((x - 32.0).powi(2) + (y - 32.0).powi(2)).sqrt() - 19.0;
@@ -408,22 +412,34 @@ pub fn app_icon() -> egui::IconData {
         );
 
         // Specular arc along the upper-left rim.
-        over(&mut c, [1.0, 248.0 / 255.0, 220.0 / 255.0], 0.7 * specular_arc(x, y));
+        over(
+            &mut c,
+            [1.0, 248.0 / 255.0, 220.0 / 255.0],
+            0.7 * specular_arc(x, y),
+        );
 
         // Keyhole with a debossed light edge on the lower-right.
-        over(&mut c, [1.0, 240.0 / 255.0, 190.0 / 255.0], 0.5 * coverage(keyhole_sd(x - 0.35, y - 0.95)));
-        over(&mut c, [10.0 / 255.0, 27.0 / 255.0, 53.0 / 255.0], coverage(keyhole_sd(x, y)));
+        over(
+            &mut c,
+            [1.0, 240.0 / 255.0, 190.0 / 255.0],
+            0.5 * coverage(keyhole_sd(x - 0.35, y - 0.95)),
+        );
+        over(
+            &mut c,
+            [10.0 / 255.0, 27.0 / 255.0, 53.0 / 255.0],
+            coverage(keyhole_sd(x, y)),
+        );
         c
     };
 
-    let samples = (SAMPLES * SAMPLES) as f32;
-    for y in 0..SIZE {
-        for x in 0..SIZE {
+    let samples_f = (samples * samples) as f32;
+    for y in 0..size {
+        for x in 0..size {
             let mut acc = [0.0f32; 4];
-            for sy in 0..SAMPLES {
-                for sx in 0..SAMPLES {
-                    let px = x as f32 + (sx as f32 + 0.5) / SAMPLES as f32;
-                    let py = y as f32 + (sy as f32 + 0.5) / SAMPLES as f32;
+            for sy in 0..samples {
+                for sx in 0..samples {
+                    let px = (x as f32 + (sx as f32 + 0.5) / samples as f32) * 64.0 / size as f32;
+                    let py = (y as f32 + (sy as f32 + 0.5) / samples as f32) * 64.0 / size as f32;
                     let a = coverage(sd_round_rect(px, py, 32.0, 32.0, 32.0, 32.0, 15.0));
                     if a <= 0.0 {
                         continue;
@@ -435,19 +451,19 @@ pub fn app_icon() -> egui::IconData {
                     acc[3] += a;
                 }
             }
-            let i = ((y * SIZE + x) * 4) as usize;
+            let i = ((y * size + x) * 4) as usize;
             if acc[3] > 0.0 {
                 rgba[i] = (acc[0] / acc[3] * 255.0).round().clamp(0.0, 255.0) as u8;
                 rgba[i + 1] = (acc[1] / acc[3] * 255.0).round().clamp(0.0, 255.0) as u8;
                 rgba[i + 2] = (acc[2] / acc[3] * 255.0).round().clamp(0.0, 255.0) as u8;
-                rgba[i + 3] = (acc[3] / samples * 255.0).round().clamp(0.0, 255.0) as u8;
+                rgba[i + 3] = (acc[3] / samples_f * 255.0).round().clamp(0.0, 255.0) as u8;
             }
         }
     }
     egui::IconData {
         rgba,
-        width: SIZE,
-        height: SIZE,
+        width: size,
+        height: size,
     }
 }
 
@@ -553,4 +569,3 @@ fn specular_arc(x: f32, y: f32) -> f32 {
     };
     (0.675 - dist).clamp(0.0, 1.0)
 }
-

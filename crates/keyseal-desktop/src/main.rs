@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod file_assoc;
 mod i18n;
 mod modals;
 mod theme;
@@ -13,6 +14,7 @@ use eframe::egui;
 
 fn main() -> eframe::Result {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+    file_assoc::register();
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Keyseal")
