@@ -1,4 +1,6 @@
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
@@ -22,6 +24,7 @@ use crate::modals::{
     PasskeyForm, PasswordGeneratorForm, SettingsForm, TotpForm,
 };
 use crate::theme::{self, AppPrefs, Palette, UpdateChannel};
+use crate::tray::{TrayAction, TrayController};
 use crate::update::{check_for_update, current, ReleaseInfo, UpdateError};
 use crate::widgets::{
     button, button_full, button_with, card_frame, display_font, divider, error_banner, icon_button,
@@ -148,6 +151,12 @@ pub struct KeysealApp {
     update_rx: Option<std::sync::mpsc::Receiver<Result<Option<ReleaseInfo>, UpdateError>>>,
     clipboard_guard: Option<ClipboardGuard>,
     last_activity: Instant,
+    tray: Option<TrayController>,
+    tray_actions: Arc<Mutex<VecDeque<TrayAction>>>,
+    window_visible: bool,
+    quitting: bool,
+    #[cfg(target_os = "windows")]
+    hwnd: Option<isize>,
 }
 
 impl KeysealApp {
@@ -182,6 +191,14 @@ impl KeysealApp {
             crate::file_assoc::decorate_vault(&vault_path);
         }
         let creating = !vault_path.is_file();
+        let tray_actions = Arc::new(Mutex::new(VecDeque::new()));
+        let tray = match TrayController::new(&cc.egui_ctx, tray_actions.clone(), prefs.language) {
+            Ok(tray) => Some(tray),
+            Err(err) => {
+                log::warn!("system tray unavailable: {err}");
+                None
+            }
+        };
         Self {
             prefs,
             vault_path,
@@ -200,6 +217,12 @@ impl KeysealApp {
             update_rx: None,
             clipboard_guard: None,
             last_activity: Instant::now(),
+            tray,
+            tray_actions,
+            window_visible: true,
+            quitting: false,
+            #[cfg(target_os = "windows")]
+            hwnd: None,
         }
     }
 
@@ -329,7 +352,8 @@ impl KeysealApp {
     fn tick(&mut self, ctx: &Context) {
         let now = Instant::now();
         self.poll_update(ctx);
-        let had_events = ctx.input(|input| !input.events.is_empty());
+        // While hidden the raw input is stale; only visible interaction counts as activity.
+        let had_events = self.window_visible && ctx.input(|input| !input.events.is_empty());
         if had_events {
             self.last_activity = now;
         }
@@ -363,12 +387,132 @@ impl KeysealApp {
             self.toast = None;
         }
 
+        if let Some(tray) = self.tray.as_mut() {
+            tray.sync(self.prefs.language, self.session.is_none());
+        }
+
+        if !self.window_visible {
+            // Backgrounded to the tray: only wake for real deadlines instead of
+            // polling at UI refresh rates.
+            let mut delay: Option<Duration> = None;
+            let mut wake = |at: Instant| {
+                let wait = at.saturating_duration_since(now);
+                delay = Some(delay.map_or(wait, |current: Duration| current.min(wait)));
+            };
+            if self.update_rx.is_some() {
+                wake(now + Duration::from_millis(200));
+            }
+            if let Some(guard) = &self.clipboard_guard {
+                wake(guard.clear_at);
+            }
+            if let Some(session) = &self.session {
+                let auto_lock = session.vault().settings.auto_lock_minutes;
+                if auto_lock > 0 {
+                    wake(self.last_activity + Duration::from_secs(u64::from(auto_lock) * 60));
+                }
+            }
+            if let Some(delay) = delay {
+                ctx.request_repaint_after(delay);
+            }
+            return;
+        }
+
         if matches!(self.update_state, UpdateState::Checking) {
             ctx.request_repaint_after(Duration::from_millis(120));
         } else if self.session.is_some() {
             ctx.request_repaint_after(Duration::from_millis(250));
         } else if self.toast.is_some() || self.clipboard_guard.is_some() {
             ctx.request_repaint_after(Duration::from_millis(500));
+        }
+    }
+
+    fn handle_tray_actions(&mut self, ctx: &Context) {
+        let actions: Vec<TrayAction> = match self.tray_actions.lock() {
+            Ok(mut queue) => queue.drain(..).collect(),
+            Err(poisoned) => poisoned.into_inner().drain(..).collect(),
+        };
+        for action in actions {
+            match action {
+                TrayAction::Show => self.show_window(ctx),
+                #[cfg(target_os = "macos")]
+                TrayAction::DockActivate => {
+                    if !self.window_visible {
+                        self.show_window(ctx);
+                    }
+                }
+                TrayAction::Lock => {
+                    if self.session.is_some() {
+                        self.lock_vault(ctx, None);
+                    }
+                }
+                TrayAction::Quit => {
+                    self.quitting = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+        }
+    }
+
+    /// Wayland does not let clients hide their own windows, so "close" exits
+    /// instead of trapping the user with an invisible window there.
+    fn can_hide_to_tray() -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            let x11_backend = std::env::var("WINIT_UNIX_BACKEND")
+                .map(|value| value == "x11")
+                .unwrap_or(false);
+            x11_backend || std::env::var_os("WAYLAND_DISPLAY").is_none()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            true
+        }
+    }
+
+    pub fn show_window(&mut self, ctx: &Context) {
+        self.window_visible = true;
+        #[cfg(target_os = "windows")]
+        if let Some(hwnd) = self.hwnd {
+            // Toggle visibility with the Win32 API directly: winit's
+            // `ViewportCommand::Visible` re-applies window styles and turns an
+            // undecorated window into a natively decorated one.
+            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+            };
+            unsafe {
+                let hwnd = hwnd as _;
+                if IsIconic(hwnd) != 0 {
+                    ShowWindow(hwnd, SW_RESTORE);
+                } else {
+                    ShowWindow(hwnd, SW_SHOW);
+                }
+                SetForegroundWindow(hwnd);
+            }
+            ctx.request_repaint();
+            return;
+        }
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        ctx.request_repaint();
+    }
+
+    fn hide_to_tray(&mut self, ctx: &Context) {
+        if self.tray.is_some() && Self::can_hide_to_tray() {
+            self.window_visible = false;
+            #[cfg(target_os = "windows")]
+            if let Some(hwnd) = self.hwnd {
+                use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+                unsafe {
+                    ShowWindow(hwnd as _, SW_HIDE);
+                }
+                ctx.request_repaint();
+                return;
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            ctx.request_repaint();
+        } else {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
 
@@ -1591,7 +1735,7 @@ impl KeysealApp {
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         if close.clicked() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            self.hide_to_tray(&ctx);
         }
         if close.hovered() {
             painter.rect_filled(close_rect, 0.0, Color32::from_rgb(229, 72, 77));
@@ -1668,10 +1812,33 @@ impl KeysealApp {
 }
 
 impl eframe::App for KeysealApp {
+    fn logic(&mut self, ctx: &Context, frame: &mut eframe::Frame) {
+        #[cfg(target_os = "windows")]
+        if self.hwnd.is_none() {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            if let Ok(handle) = frame.window_handle() {
+                if let RawWindowHandle::Win32(win32) = handle.as_raw() {
+                    self.hwnd = Some(win32.hwnd.get());
+                }
+            }
+        }
+        self.handle_tray_actions(ctx);
+        if ctx.input(|input| input.viewport().close_requested())
+            && !self.quitting
+            && self.tray.is_some()
+            && Self::can_hide_to_tray()
+        {
+            // Closing the window keeps Keyseal alive in the system tray; only
+            // "Quit Keyseal" (tray menu / Dock / Cmd+Q) really exits.
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.hide_to_tray(ctx);
+        }
+        self.tick(ctx);
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let p = theme::current_palette(&ctx);
-        self.tick(&ctx);
         Panel::top("keyseal-titlebar")
             .resizable(false)
             .exact_size(38.0)
@@ -1690,6 +1857,15 @@ impl eframe::App for KeysealApp {
         theme::Palette::new(visuals.dark_mode)
             .bg
             .to_normalized_gamma_f32()
+    }
+
+    fn on_exit(&mut self) {
+        // Drop the tray icon before the process exits so it does not linger
+        // as a ghost icon in the Windows notification area.
+        self.tray = None;
+        self.clear_clipboard_if_ours();
+        self.session = None;
+        self.auth.clear();
     }
 }
 

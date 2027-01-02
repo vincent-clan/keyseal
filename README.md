@@ -170,6 +170,7 @@ In the credential window, choose the Keyseal tile → enter the master password 
 - No cloud sync, telemetry or background networking; the browser extension only talks to the local `com.keyseal.native` process. The only optional network request is **Settings → Software update → Check for updates**, which queries the GitHub Releases API and never uploads vault data or the master password.
 - App name and identifiers were renamed: data directory, environment variables and vault extensions are all Keyseal (old `Passwords` data is not migrated automatically).
 - Borderless custom window chrome with minimize, maximize/restore and close buttons (drag the title bar to move, double-click it to toggle maximize).
+- System tray: closing the window hides it to the tray instead of quitting; the tray menu can show the window, lock the vault or quit Keyseal (Windows/Linux left-click restores, right-click opens the menu; macOS uses a monochrome menu-bar template icon and quits via the tray menu, Dock → Quit or ⌘Q; on Linux Wayland closing quits because the protocol does not allow hiding windows). Idle auto-lock and clipboard clearing keep working while the window is hidden.
 
 ### Software updates
 - Built-in update check against GitHub Releases; no separate update server and no automatic download/install.

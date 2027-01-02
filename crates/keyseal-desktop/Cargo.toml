@@ -17,16 +17,33 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 eframe = "0.38.1"
 env_logger = "0.11"
 log = "0.4"
+png = "0.18"
 rfd = "0.15"
 serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
 zeroize.workspace = true
 ureq = "3.5"
+tray-icon = { version = "0.29", default-features = false, features = ["ksni"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSNotification",
+    "NSObject",
+    "NSOperation",
+    "NSString",
+    "block2",
+] }
 
 [target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_System_Registry",
     "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
 ] }

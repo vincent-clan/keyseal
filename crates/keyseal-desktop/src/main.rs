@@ -5,6 +5,7 @@ mod file_assoc;
 mod i18n;
 mod modals;
 mod theme;
+mod tray;
 mod update;
 mod widgets;
 
